@@ -387,7 +387,7 @@ export function stepPaperPortfolio({
     const distToEntryPct = entryTrigger > 0 ? round(((livePx - entryTrigger) / entryTrigger) * 100, 2) : 0;
 
     // Seans saatine göre zaman-düzeltmeli tahmini günlük hacim & RVOL
-    const dayVol = Math.max(Number(lq?.Volume || 0), Number(cand.Volume || 0));
+    const dayVol = Number(lq?.Volume) > 0 ? Number(lq.Volume) : Number(cand.Volume || 0);
     const projVol = dayVol / elapsedFrac;
     const volMa20 = Number(cand.VolMa20 || cand.AvgVol10 || 0);
     const projRvol = volMa20 > 0 ? round(projVol / volMa20, 2) : Number(cand.RelVol20 || 0);
