@@ -1,0 +1,16 @@
+{
+  "name": "swing-trade-paper-trader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cuma Çevik EMA 8/21/50 Swing Trade — $1,000 Sanal Portföy, 8/8 Swing'e Hazır Takibi, Top 50 & Günlük PDF, GitHub Actions + GitHub Pages",
+  "scripts": {
+    "check": "node --check src/indicators.mjs && node --check src/dataProviders.mjs && node --check src/paperTrader.mjs && node --check src/pdfReports.mjs && node --check src/siteBuilder.mjs && node --check src/cli.mjs && node --check tests/test_all.mjs",
+    "test": "node tests/test_all.mjs",
+    "cli": "node src/cli.mjs",
+    "demo": "node src/cli.mjs demo"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

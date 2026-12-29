@@ -1,0 +1,96 @@
+//@version=5
+indicator("Cuma Cevik Swing Trade 8-21-50 + Skor Paneli", shorttitle="Swing 8-21-50", overlay=true)
+
+// === GIRDI AYARLARI (Videodaki birebir degerler) ===
+lenFast    = input.int(8,  "EMA 1 (Hizli)", group="EMA Ayarlari")
+lenMid     = input.int(21, "EMA 2 (Orta)",  group="EMA Ayarlari")
+lenSlow    = input.int(50, "EMA 3 (Ana)",   group="EMA Ayarlari")
+volMaLen   = input.int(20, "Hacim MA Periyodu", group="Hacim & Volatilite")
+adrLen     = input.int(14, "ADR Periyodu",      group="Hacim & Volatilite")
+pbLookback = input.int(20, "Zirve Arama (Bar)", group="Formasyon & Stop")
+showTable  = input.bool(true, "Kontrol & Skor Tablosunu Goster", group="Gorunum")
+
+// === HESAPLAMALAR ===
+ema8  = ta.ema(close, lenFast)
+ema21 = ta.ema(close, lenMid)
+ema50 = ta.ema(close, lenSlow)
+
+volMa = ta.sma(volume, volMaLen)
+avgVol10 = ta.sma(volume, 10)
+adrPct = ta.sma(((high - low) / math.max(low, 0.0001)) * 100.0, adrLen)
+
+// Zirve / Geri cekilme
+recentPeak = ta.highest(high[1], pbLookback)
+pullbackPct = recentPeak > 0 ? ((recentPeak - close) / recentPeak) * 100.0 : 0.0
+
+// Videodaki zorunlu ister kontrolleri
+chkPrice   = close >= 3.0
+chkAdr     = adrPct >= 2.0
+chkVol10   = avgVol10 >= 500000
+chkAbove21 = close > ema21
+chkAbove50 = close > ema50
+chkStack   = close > ema8 and ema8 > ema21 and ema21 > ema50
+chkVolPrev = volume > volume[1]
+chkVolMa   = volume > volMa
+
+// Basitlestirilmis grafik ustu puan (0-100)
+score = 0
+score += chkPrice ? 10 : 0
+score += chkAdr ? 15 : 0
+score += chkVol10 ? 10 : 0
+score += chkAbove21 ? 10 : 0
+score += chkAbove50 ? 10 : 0
+score += chkStack ? 15 : 0
+score += (pullbackPct >= 2.0 and pullbackPct <= 18.0) ? 10 : 0
+score += chkVolPrev ? 10 : 0
+score += chkVolMa ? 10 : 0
+
+// Kirilim sinyali: 10 barlik direncin hacimli ustu kapanis + EMA uyumu
+prevHigh10 = ta.highest(high[1], 10)
+breakoutSig = chkPrice and chkAdr and chkVol10 and chkAbove21 and chkAbove50 and ta.crossover(close, prevHigh10) and chkVolPrev and volume >= volMa * 1.1
+
+// Stop ve TP1 seviyeleri
+stdStop = math.min(low, low[1])
+tp1Lvl  = math.max(recentPeak, close * 1.055)
+
+// === GORSEL CIZIMLER (Videodaki renk ve kalinliklar) ===
+plot(ema8,  "EMA 8",  color=color.new(#4CAF50, 0), linewidth=1)
+plot(ema21, "EMA 21", color=color.new(#F44336, 0), linewidth=2)
+plot(ema50, "EMA 50", color=color.new(#00BCD4, 0), linewidth=3)
+
+plotshape(breakoutSig, title="Swing Kirilim Sinyali", style=shape.triangleup, location=location.belowbar, color=color.lime, size=size.small, text="SWING")
+
+alertcondition(breakoutSig, title="Swing Breakout Alert", message="Swing Trade Kirilim Sinyali! {{ticker}} fiyat: {{close}} | EMA 8/21/50 ve hacim onayli.")
+
+// === KONTROL TABLOSU ===
+var table tbl = table.new(position.top_right, 2, 10, bgcolor=color.new(#121A30, 12), border_width=1, border_color=color.new(#253359, 0))
+if barstate.islast and showTable
+    table.cell(tbl, 0, 0, "SWING SKOR", text_color=color.white, bgcolor=color.new(#1E2D52, 0), text_size=size.small)
+    table.cell(tbl, 1, 0, str.tostring(score) + " / 100", text_color=score >= 80 ? color.lime : score >= 60 ? color.yellow : color.red, bgcolor=color.new(#1E2D52, 0), text_size=size.small)
+
+    table.cell(tbl, 0, 1, "Fiyat >= $3", text_color=color.silver, text_size=size.tiny)
+    table.cell(tbl, 1, 1, chkPrice ? "OK ($" + str.tostring(close, "#.##") + ")" : "RED", text_color=chkPrice ? color.lime : color.red, text_size=size.tiny)
+
+    table.cell(tbl, 0, 2, "ADR(14) >= %2", text_color=color.silver, text_size=size.tiny)
+    table.cell(tbl, 1, 2, str.tostring(adrPct, "#.##") + "%", text_color=chkAdr ? color.lime : color.red, text_size=size.tiny)
+
+    table.cell(tbl, 0, 3, "Ort.Hacim10 >= 500K", text_color=color.silver, text_size=size.tiny)
+    table.cell(tbl, 1, 3, chkVol10 ? "OK" : "RED", text_color=chkVol10 ? color.lime : color.red, text_size=size.tiny)
+
+    table.cell(tbl, 0, 4, "EMA 8 > 21 > 50", text_color=color.silver, text_size=size.tiny)
+    table.cell(tbl, 1, 4, chkStack ? "TAM HIZALI" : (chkAbove21 and chkAbove50 ? "KISMI" : "RED"), text_color=chkStack ? color.lime : (chkAbove21 and chkAbove50 ? color.yellow : color.red), text_size=size.tiny)
+
+    table.cell(tbl, 0, 5, "Hacim > Dun", text_color=color.silver, text_size=size.tiny)
+    table.cell(tbl, 1, 5, chkVolPrev ? "EVET" : "HAYIR", text_color=chkVolPrev ? color.lime : color.orange, text_size=size.tiny)
+
+    table.cell(tbl, 0, 6, "Hacim > MA20", text_color=color.silver, text_size=size.tiny)
+    table.cell(tbl, 1, 6, chkVolMa ? "EVET" : "HAYIR", text_color=chkVolMa ? color.lime : color.orange, text_size=size.tiny)
+
+    table.cell(tbl, 0, 7, "Zirveden Geri Cek.", text_color=color.silver, text_size=size.tiny)
+    table.cell(tbl, 1, 7, "-" + str.tostring(pullbackPct, "#.#") + "%", text_color=color.aqua, text_size=size.tiny)
+
+    table.cell(tbl, 0, 8, "Std Stop (Onceki Dip)", text_color=color.silver, text_size=size.tiny)
+    table.cell(tbl, 1, 8, "$" + str.tostring(stdStop, "#.##"), text_color=color.red, text_size=size.tiny)
+
+    table.cell(tbl, 0, 9, "TP1 (Zirve / +%5.5)", text_color=color.silver, text_size=size.tiny)
+    table.cell(tbl, 1, 9, "$" + str.tostring(tp1Lvl, "#.##"), text_color=color.lime, text_size=size.tiny)

@@ -1,0 +1,665 @@
+// ==============================================================================
+// Cuma Çevik Swing Trade — $1,000 Sanal Portföy (8/8 Swing'e Hazır Motoru)
+// Disiplin: Sadece 8/8 kuralı geçen hisselerde GİRİŞ TETİĞİ + STOP + R:R onayı
+// Çıkışlar: Stop Loss -> TP1 (%25 sat + Başa Baş Stop) -> TP2 (%25 sat + EMA 21)
+//           -> Gün Sonu Kapanışta EMA 8 (TP2 sonrası) / EMA 21 iz süren çıkış
+// ==============================================================================
+
+import { round } from './indicators.mjs';
+
+export function newPortfolio(initialCash = 1000.0, maxPositions = 5) {
+  const nowIso = new Date().toISOString();
+  return {
+    Version: '2.0',
+    CreatedAt: nowIso,
+    LastUpdatedAt: nowIso,
+    LastRunDate: '',
+    InitialCash: round(initialCash, 2),
+    MaxPositions: maxPositions,
+    Cash: round(initialCash, 2),
+    OpenMarketValue: 0,
+    TotalEquity: round(initialCash, 2),
+    TotalPnlUsd: 0,
+    TotalPnlPct: 0,
+    RealizedPnlUsd: 0,
+    UnrealizedPnlUsd: 0,
+    DailyChangeUsd: 0,
+    DailyChangePct: 0,
+    WinRatePct: 0,
+    AvgR: 0,
+    MarketRegime: 'UNKNOWN',
+    MarketNote: 'İlk canlı tarama bekleniyor.',
+    LiveSession: null,
+    OpenPositions: [],
+    PendingEntries: [],
+    ClosedTrades: [],
+    DailyHistory: [],
+    LastEvents: []
+  };
+}
+
+function calcR(entryPrice, exitPrice, initialStop) {
+  const risk = Number(entryPrice) - Number(initialStop);
+  if (risk <= 0.005) return 0;
+  return round((Number(exitPrice) - Number(entryPrice)) / risk, 2);
+}
+
+export function stepPaperPortfolio({
+  portfolio,
+  scanData,
+  priceMap = {},
+  liveQuotes = {},
+  liveSession = null,
+  runDate = '',
+  mode = 'report' // 'premarket' | 'tick' | 'eod' | 'report' | 'premarket_and_report' | 'demo'
+}) {
+  const today = runDate || new Date().toISOString().slice(0, 10);
+  const initialCash = Number(portfolio.InitialCash || 1000);
+  const maxPositions = Number(portfolio.MaxPositions || 5);
+  let cash = Number(portfolio.Cash ?? initialCash);
+  let realizedPnl = Number(portfolio.RealizedPnlUsd || 0);
+
+  const closedTrades = Array.isArray(portfolio.ClosedTrades) ? [...portfolio.ClosedTrades] : [];
+  const history = Array.isArray(portfolio.DailyHistory) ? [...portfolio.DailyHistory] : [];
+  const surviving = [];
+  const todayEvents = [];
+  const stoppedToday = new Set();
+
+  // ============================================================================
+  // FAZ 1: Açık Pozisyonları Yönet (Stop / TP1 / TP2 / EOD EMA Çıkışı)
+  // ============================================================================
+  for (const orig of portfolio.OpenPositions || []) {
+    if (!orig || !orig.Symbol) continue;
+    const pos = {
+      Symbol: String(orig.Symbol).toUpperCase(),
+      Description: String(orig.Description || orig.Symbol),
+      Exchange: String(orig.Exchange || 'NASDAQ'),
+      EntryDate: String(orig.EntryDate || today),
+      EntryBarDate: String(orig.EntryBarDate || orig.EntryDate || today),
+      EntryScore: Number(orig.EntryScore || 0),
+      EntryGrade: String(orig.EntryGrade || '-'),
+      EntrySetup: String(orig.EntrySetup || '-'),
+      EntryPrice: Number(orig.EntryPrice || 0),
+      InitialShares: Number(orig.InitialShares || 0),
+      RemainingShares: Number(orig.RemainingShares || 0),
+      InitialCost: Number(orig.InitialCost || 0),
+      RemainingCost: Number(orig.RemainingCost || 0),
+      InitialStop: Number(orig.InitialStop || 0),
+      CurrentStop: Number(orig.CurrentStop || 0),
+      StopReason: String(orig.StopReason || 'Başlangıç Stop (Standart)'),
+      Tp1Price: Number(orig.Tp1Price || 0),
+      Tp2Price: Number(orig.Tp2Price || 0),
+      Tp1Hit: Boolean(orig.Tp1Hit),
+      Tp2Hit: Boolean(orig.Tp2Hit),
+      LastPrice: Number(orig.LastPrice || orig.EntryPrice || 0),
+      SessionTag: String(orig.SessionTag || 'KAPANIŞ'),
+      LastBarDate: String(orig.LastBarDate || today),
+      MarketValue: Number(orig.MarketValue || 0),
+      UnrealizedPnlUsd: Number(orig.UnrealizedPnlUsd || 0),
+      UnrealizedPnlPct: Number(orig.UnrealizedPnlPct || 0),
+      CurrentR: Number(orig.CurrentR || 0)
+    };
+
+    const bar = priceMap[pos.Symbol];
+    const lq = liveQuotes[pos.Symbol];
+
+    if (!bar && !lq) {
+      pos.MarketValue = round(pos.RemainingShares * pos.LastPrice, 2);
+      pos.UnrealizedPnlUsd = round(pos.MarketValue - pos.RemainingCost, 2);
+      pos.UnrealizedPnlPct = pos.RemainingCost > 0 ? round((pos.UnrealizedPnlUsd / pos.RemainingCost) * 100, 2) : 0;
+      pos.CurrentR = calcR(pos.EntryPrice, pos.LastPrice, pos.InitialStop);
+      surviving.push(pos);
+      continue;
+    }
+
+    const bDate = bar?.Date || today;
+    const bOpen = Number(bar?.Open ?? lq?.RegularPrice ?? pos.LastPrice);
+    const bClose = Number(bar?.Close ?? lq?.LivePrice ?? pos.LastPrice);
+    const livePx = Number(lq?.LivePrice ?? bClose);
+    const bHigh = Math.max(Number(bar?.High ?? livePx), Number(lq?.EffectiveHigh ?? livePx), livePx);
+    const bLowRaw = Number(bar?.Low ?? livePx);
+    const lqLow = Number(lq?.EffectiveLow ?? livePx);
+    const bLow = lqLow > 0 ? Math.min(bLowRaw > 0 ? bLowRaw : lqLow, lqLow, livePx) : Math.min(bLowRaw, livePx);
+    const bEma8 = Number(bar?.Ema8 || 0);
+    const bEma21 = Number(bar?.Ema21 || 0);
+
+    if (lq?.SessionTag) pos.SessionTag = String(lq.SessionTag);
+    else if (bar?.SessionTag) pos.SessionTag = String(bar.SessionTag);
+
+    // Aynı barda alınan pozisyonda (rapor/EOD geçmiş bar dibine bakıp) erken stop yapma;
+    // sadece gün içi canlı fiyat stopu aşağı kırdıysa tick modunda çık.
+    const isSameEntryBar = bDate === pos.EntryBarDate;
+    if (isSameEntryBar && mode !== 'tick') {
+      pos.LastPrice = round(livePx, 2);
+      pos.LastBarDate = bDate;
+      pos.MarketValue = round(pos.RemainingShares * livePx, 2);
+      pos.UnrealizedPnlUsd = round(pos.MarketValue - pos.RemainingCost, 2);
+      pos.UnrealizedPnlPct = pos.RemainingCost > 0 ? round((pos.UnrealizedPnlUsd / pos.RemainingCost) * 100, 2) : 0;
+      pos.CurrentR = calcR(pos.EntryPrice, livePx, pos.InitialStop);
+      surviving.push(pos);
+      continue;
+    }
+
+    let closedFully = false;
+    const checkStop = isSameEntryBar ? livePx <= pos.CurrentStop : (bLow <= pos.CurrentStop || livePx <= pos.CurrentStop);
+
+    // 1) Stop Loss / Başa Baş Stop
+    if (checkStop) {
+      const rawExit = (!isSameEntryBar && bOpen > 0 && bOpen < pos.CurrentStop) ? bOpen : pos.CurrentStop;
+      const exitPx = round(rawExit, 2);
+      const proceeds = round(pos.RemainingShares * exitPx, 2);
+      const pnl = round(proceeds - pos.RemainingCost, 2);
+      const pnlPct = pos.RemainingCost > 0 ? round((pnl / pos.RemainingCost) * 100, 2) : 0;
+      const rMult = calcR(pos.EntryPrice, exitPx, pos.InitialStop);
+
+      const action = pos.Tp1Hit && Math.abs(pos.CurrentStop - pos.EntryPrice) < 0.02
+        ? 'BREAKEVEN_STOP'
+        : (pos.Tp2Hit ? 'TRAIL_STOP' : 'STOP_LOSS');
+      const reason = action === 'BREAKEVEN_STOP'
+        ? `Başa baş stop tetiklendi ($${exitPx.toFixed(2)})`
+        : action === 'TRAIL_STOP'
+          ? `EMA 21 iz süren stop tetiklendi ($${exitPx.toFixed(2)})`
+          : `Stop loss tetiklendi ($${exitPx.toFixed(2)})`;
+
+      cash += proceeds;
+      realizedPnl += pnl;
+      stoppedToday.add(pos.Symbol);
+
+      const evt = {
+        Date: today,
+        Symbol: pos.Symbol,
+        Action: action,
+        Shares: round(pos.RemainingShares, 4),
+        Price: exitPx,
+        Value: proceeds,
+        PnlUsd: pnl,
+        PnlPct: pnlPct,
+        RMultiple: rMult,
+        Reason: reason
+      };
+      closedTrades.push(evt);
+      todayEvents.push(evt);
+      closedFully = true;
+    }
+
+    // 2) TP1 (%25 sat + stopu başa başa çek)
+    const checkTp1 = isSameEntryBar ? livePx >= pos.Tp1Price : (bHigh >= pos.Tp1Price || livePx >= pos.Tp1Price);
+    if (!closedFully && !pos.Tp1Hit && checkTp1) {
+      const sellShares = round(Math.min(pos.RemainingShares, pos.InitialShares * 0.25), 4);
+      if (sellShares > 0) {
+        const tp1Exec = round((!isSameEntryBar && bOpen > pos.Tp1Price) ? bOpen : pos.Tp1Price, 2);
+        const proceeds = round(sellShares * tp1Exec, 2);
+        const costSlice = pos.RemainingShares > 0 ? round(pos.RemainingCost * (sellShares / pos.RemainingShares), 2) : 0;
+        const pnl = round(proceeds - costSlice, 2);
+        const pnlPct = costSlice > 0 ? round((pnl / costSlice) * 100, 2) : 0;
+        const rMult = calcR(pos.EntryPrice, tp1Exec, pos.InitialStop);
+
+        cash += proceeds;
+        realizedPnl += pnl;
+        pos.RemainingShares = round(pos.RemainingShares - sellShares, 4);
+        pos.RemainingCost = round(Math.max(0, pos.RemainingCost - costSlice), 2);
+        pos.Tp1Hit = true;
+        pos.CurrentStop = pos.EntryPrice;
+        pos.StopReason = 'Başa Baş (TP1 sonrası)';
+
+        const evt = {
+          Date: today,
+          Symbol: pos.Symbol,
+          Action: 'TP1_PARTIAL_25',
+          Shares: sellShares,
+          Price: tp1Exec,
+          Value: proceeds,
+          PnlUsd: pnl,
+          PnlPct: pnlPct,
+          RMultiple: rMult,
+          Reason: `TP1 ulaşıldı: %25 satıldı, stop başa başa ($${pos.EntryPrice.toFixed(2)}) çekildi`
+        };
+        closedTrades.push(evt);
+        todayEvents.push(evt);
+        if (pos.RemainingShares <= 0.0001) closedFully = true;
+      }
+    }
+
+    // 3) TP2 (%25 daha sat + stopu EMA 21'e yükselt)
+    const checkTp2 = isSameEntryBar ? livePx >= pos.Tp2Price : (bHigh >= pos.Tp2Price || livePx >= pos.Tp2Price);
+    if (!closedFully && pos.Tp1Hit && !pos.Tp2Hit && checkTp2) {
+      const sellShares = round(Math.min(pos.RemainingShares, pos.InitialShares * 0.25), 4);
+      if (sellShares > 0) {
+        const tp2Exec = round((!isSameEntryBar && bOpen > pos.Tp2Price) ? bOpen : pos.Tp2Price, 2);
+        const proceeds = round(sellShares * tp2Exec, 2);
+        const costSlice = pos.RemainingShares > 0 ? round(pos.RemainingCost * (sellShares / pos.RemainingShares), 2) : 0;
+        const pnl = round(proceeds - costSlice, 2);
+        const pnlPct = costSlice > 0 ? round((pnl / costSlice) * 100, 2) : 0;
+        const rMult = calcR(pos.EntryPrice, tp2Exec, pos.InitialStop);
+
+        cash += proceeds;
+        realizedPnl += pnl;
+        pos.RemainingShares = round(pos.RemainingShares - sellShares, 4);
+        pos.RemainingCost = round(Math.max(0, pos.RemainingCost - costSlice), 2);
+        pos.Tp2Hit = true;
+
+        let stopNote = '';
+        if (bEma21 > pos.CurrentStop) {
+          pos.CurrentStop = round(bEma21, 2);
+          pos.StopReason = 'EMA 21 İz Süren Stop';
+          stopNote = `, stop EMA 21 ($${pos.CurrentStop.toFixed(2)}) yükseltildi`;
+        }
+
+        const evt = {
+          Date: today,
+          Symbol: pos.Symbol,
+          Action: 'TP2_PARTIAL_25',
+          Shares: sellShares,
+          Price: tp2Exec,
+          Value: proceeds,
+          PnlUsd: pnl,
+          PnlPct: pnlPct,
+          RMultiple: rMult,
+          Reason: `TP2 ulaşıldı: %25 satıldı${stopNote}`
+        };
+        closedTrades.push(evt);
+        todayEvents.push(evt);
+        if (pos.RemainingShares <= 0.0001) closedFully = true;
+      }
+    }
+
+    // 4) Gün Sonu (EOD / Report) EMA 8 / EMA 21 Kapanış Çıkışı
+    if (!closedFully && !isSameEntryBar && (mode === 'eod' || mode === 'report' || mode === 'premarket_and_report' || mode === 'demo')) {
+      if (pos.Tp2Hit && bEma8 > 0 && bClose < bEma8) {
+        const exitPx = round(bClose, 2);
+        const proceeds = round(pos.RemainingShares * exitPx, 2);
+        const pnl = round(proceeds - pos.RemainingCost, 2);
+        const pnlPct = pos.RemainingCost > 0 ? round((pnl / pos.RemainingCost) * 100, 2) : 0;
+        const rMult = calcR(pos.EntryPrice, exitPx, pos.InitialStop);
+        cash += proceeds;
+        realizedPnl += pnl;
+        const evt = {
+          Date: today,
+          Symbol: pos.Symbol,
+          Action: 'TRAIL_EMA8_EXIT',
+          Shares: round(pos.RemainingShares, 4),
+          Price: exitPx,
+          Value: proceeds,
+          PnlUsd: pnl,
+          PnlPct: pnlPct,
+          RMultiple: rMult,
+          Reason: `TP2 sonrası fiyat EMA 8 ($${bEma8.toFixed(2)}) altında kapattı`
+        };
+        closedTrades.push(evt);
+        todayEvents.push(evt);
+        closedFully = true;
+      } else if (!pos.Tp2Hit && bEma21 > 0 && bClose < bEma21) {
+        const exitPx = round(bClose, 2);
+        const proceeds = round(pos.RemainingShares * exitPx, 2);
+        const pnl = round(proceeds - pos.RemainingCost, 2);
+        const pnlPct = pos.RemainingCost > 0 ? round((pnl / pos.RemainingCost) * 100, 2) : 0;
+        const rMult = calcR(pos.EntryPrice, exitPx, pos.InitialStop);
+        cash += proceeds;
+        realizedPnl += pnl;
+        const evt = {
+          Date: today,
+          Symbol: pos.Symbol,
+          Action: 'TRAIL_EMA21_EXIT',
+          Shares: round(pos.RemainingShares, 4),
+          Price: exitPx,
+          Value: proceeds,
+          PnlUsd: pnl,
+          PnlPct: pnlPct,
+          RMultiple: rMult,
+          Reason: `Fiyat EMA 21 ($${bEma21.toFixed(2)}) altında kapattı`
+        };
+        closedTrades.push(evt);
+        todayEvents.push(evt);
+        closedFully = true;
+      }
+    }
+
+    if (!closedFully) {
+      pos.LastPrice = round(livePx, 2);
+      pos.LastBarDate = bDate;
+      pos.MarketValue = round(pos.RemainingShares * livePx, 2);
+      pos.UnrealizedPnlUsd = round(pos.MarketValue - pos.RemainingCost, 2);
+      pos.UnrealizedPnlPct = pos.RemainingCost > 0 ? round((pos.UnrealizedPnlUsd / pos.RemainingCost) * 100, 2) : 0;
+      pos.CurrentR = calcR(pos.EntryPrice, livePx, pos.InitialStop);
+      surviving.push(pos);
+    }
+  }
+
+  // ============================================================================
+  // FAZ 2: 8/8 SWING'E HAZIR Listesini Giriş / Stop / TP Kurallarıyla Değerlendir
+  // ============================================================================
+  const qqqStatus = String(scanData?.MarketRegime?.QQQ?.Status || 'UNKNOWN');
+  let allowNewBuys = true;
+  let sizeFactor = 1.0;
+  let marketNote = 'QQQ yükseliş trendinde — 8/8 Swing\'e Hazır hisselerde tam pozisyon boyutu (%100 slot) aktif.';
+
+  if (qqqStatus === 'BEARISH') {
+    allowNewBuys = false;
+    sizeFactor = 0.0;
+    marketNote = 'QQQ düşüş trendinde — nakit korunuyor, yeni long pozisyon açılmaz.';
+  } else if (qqqStatus === 'CHOPPY') {
+    allowNewBuys = true;
+    sizeFactor = 0.5;
+    marketNote = 'QQQ yatay/testere piyasada — yeni pozisyonlar %50 boyutla açılır.';
+  }
+
+  const openSymSet = new Set(surviving.map((p) => p.Symbol));
+  const currentOpenVal = surviving.reduce((acc, p) => acc + p.MarketValue, 0);
+  const equityForSizing = cash + currentOpenVal;
+  const targetSlotUsd = round((equityForSizing / maxPositions) * sizeFactor, 2);
+
+  // Sadece 8/8 SWING'E HAZIR hisseler (puan -> RVOL sırası)
+  const readyCandidates = (scanData?.Results || [])
+    .filter((r) => r && r.SwingReady === true)
+    .sort((a, b) => (Number(b.TotalScore) - Number(a.TotalScore)) || (Number(b.RelVol20) - Number(a.RelVol20)));
+
+  const pendingEntries = [];
+
+  for (const cand of readyCandidates) {
+    const sym = String(cand.Symbol).toUpperCase();
+    const lq = liveQuotes[sym];
+    const livePx = Number(lq?.LivePrice || cand.Close || 0);
+    const dayHigh = Math.max(Number(lq?.EffectiveHigh || livePx), livePx);
+    const entryTrigger = round(Number(cand.EntryPrice || cand.Close || 0), 2);
+    const stdStop = round(Number(cand.StdStop || 0), 2);
+    const riskPct = Number(cand.RiskPct || 0);
+    const tp1 = round(Math.max(Number(cand.Tp1Price || 0), entryTrigger * 1.055), 2);
+    const tp2 = round(Math.max(Number(cand.Tp2Price || 0), tp1 * 1.065), 2);
+    const rrTp1 = Number(cand.RrTp1 || (entryTrigger > stdStop ? (tp1 - entryTrigger) / (entryTrigger - stdStop) : 0));
+    const setupTag = String(cand.SetupTag || 'TREND SÜRÜŞÜ');
+    const distToEntryPct = entryTrigger > 0 ? round(((livePx - entryTrigger) / entryTrigger) * 100, 2) : 0;
+
+    if (openSymSet.has(sym)) {
+      pendingEntries.push({
+        Symbol: sym,
+        Description: String(cand.Description || sym),
+        Exchange: String(cand.Exchange || 'NASDAQ'),
+        TotalScore: Number(cand.TotalScore || 0),
+        Grade: String(cand.Grade || '-'),
+        SetupTag: setupTag,
+        CurrentPrice: round(livePx, 2),
+        EntryPrice: entryTrigger,
+        DistToEntryPct: distToEntryPct,
+        StdStop: stdStop,
+        RiskPct: round(riskPct, 2),
+        Tp1Price: tp1,
+        Tp2Price: tp2,
+        RrTp1: round(rrTp1, 2),
+        PlannedBudgetUsd: 0,
+        TriggerStatus: 'POZİSYON AÇIK',
+        StatusNote: 'Portföyde aktif pozisyon olarak takip ediliyor.',
+        TradingViewUrl: String(cand.TradingViewUrl || `https://www.tradingview.com/chart/?symbol=${sym}`)
+      });
+      continue;
+    }
+
+    // Kalite doğrulaması (Stop & R:R)
+    const validRiskReward = stdStop > 0 && stdStop < entryTrigger && riskPct > 0 && riskPct <= 10.0 && rrTp1 >= 1.0;
+
+    let triggered = false;
+    let fillPrice = livePx;
+    let status = 'TETİK BEKLİYOR';
+    let note = '';
+
+    if (!validRiskReward) {
+      status = 'STOP/RR UYGUN DEĞİL';
+      note = `Risk %${riskPct.toFixed(1)} veya R:R ${rrTp1.toFixed(2)} kural dışı (Risk ≤ %10, R:R ≥ 1.0 olmalı).`;
+    } else if (setupTag === 'KIRILIM') {
+      if (livePx >= entryTrigger * 0.995 && livePx <= entryTrigger * 1.035) {
+        triggered = true;
+        fillPrice = livePx;
+        note = `Kırılım onaylı (giriş $${entryTrigger.toFixed(2)} civarı).`;
+      } else if (livePx > entryTrigger * 1.035) {
+        status = 'UZAMIŞ (KOVALAMA)';
+        note = `Fiyat girişin +%${distToEntryPct.toFixed(1)} üzerinde; geri çekilme beklenir.`;
+      } else {
+        status = 'TETİK BEKLİYOR';
+        note = `Fiyat kırılım seviyesi $${entryTrigger.toFixed(2)} altında.`;
+      }
+    } else if (setupTag === 'ALARM / KIRILIMA YAKIN') {
+      if ((dayHigh >= entryTrigger || livePx >= entryTrigger) && livePx <= entryTrigger * 1.035) {
+        triggered = true;
+        fillPrice = livePx >= entryTrigger ? livePx : entryTrigger;
+        note = `Düşen trend çizgisi ($${entryTrigger.toFixed(2)}) kırıldı, alım tetiklendi.`;
+      } else if (livePx > entryTrigger * 1.035) {
+        status = 'UZAMIŞ (KOVALAMA)';
+        note = `Fiyat alarm seviyesini +%${distToEntryPct.toFixed(1)} aşmış; kovalanmıyor.`;
+      } else {
+        status = 'TETİK BEKLİYOR';
+        note = `Kırılım alarmına ${Math.abs(distToEntryPct).toFixed(2)}% kaldı ($${livePx.toFixed(2)} → $${entryTrigger.toFixed(2)}).`;
+      }
+    } else {
+      // TREND SÜRÜŞÜ (8/8)
+      const absD8 = Math.abs(Number(cand.DistEma8Pct || 0));
+      if (absD8 <= 4.5 && livePx >= entryTrigger * 0.995 && livePx <= entryTrigger * 1.03 && rrTp1 >= 1.3) {
+        triggered = true;
+        fillPrice = livePx;
+        note = `EMA 8 yakınında güçlü trend sürüşü (R:R ${rrTp1.toFixed(2)}).`;
+      } else if (livePx > entryTrigger * 1.03 || absD8 > 4.5) {
+        status = 'UZAMIŞ (KOVALAMA)';
+        note = `EMA 8 uzaklığı %${Number(cand.DistEma8Pct || 0).toFixed(1)}; kısa MA'ya yaklaşması bekleniyor.`;
+      } else {
+        status = 'TETİK BEKLİYOR';
+        note = `Giriş seviyesi $${entryTrigger.toFixed(2)} bekleniyor.`;
+      }
+    }
+
+    if (triggered) {
+      if (!allowNewBuys) {
+        status = 'REJİM ENGELİ';
+        note = 'QQQ düşüş trendinde olduğu için alım yapılmadı.';
+      } else if (stoppedToday.has(sym)) {
+        status = 'BUGÜN STOPLANDI';
+        note = 'Aynı gün stop olan hissede yeniden giriş yapılmaz.';
+      } else if (surviving.length >= maxPositions) {
+        status = 'SLOT DOLU';
+        note = `Maksimum ${maxPositions} açık pozisyon limiti dolu.`;
+      } else if (cash < 20) {
+        status = 'NAKİT YETERSİZ';
+        note = `Kalan nakit ($${cash.toFixed(2)}) yeni pozisyon için yetersiz.`;
+      } else {
+        const execPx = round(fillPrice, 2);
+        const effRiskPct = execPx > 0 ? round(((execPx - stdStop) / execPx) * 100, 2) : riskPct;
+        if (stdStop >= execPx || effRiskPct > 10.0) {
+          status = 'STOP/RR UYGUN DEĞİL';
+          note = `Dolum fiyatında ($${execPx.toFixed(2)}) stop riski %${effRiskPct.toFixed(1)} oldu.`;
+        } else {
+          const budget = Math.min(targetSlotUsd > 0 ? targetSlotUsd : cash, cash);
+          let shares = round(budget / execPx, 4);
+          let cost = round(shares * execPx, 2);
+          if (cost > cash) {
+            shares = Math.floor((cash / execPx) * 10000) / 10000;
+            cost = round(shares * execPx, 2);
+          }
+          if (shares > 0 && cost > 0) {
+            cash = round(Math.max(0, cash - cost), 2);
+            const effTp1 = round(Math.max(tp1, execPx * 1.055), 2);
+            const effTp2 = round(Math.max(tp2, effTp1 * 1.065), 2);
+            const newPos = {
+              Symbol: sym,
+              Description: String(cand.Description || sym),
+              Exchange: String(cand.Exchange || 'NASDAQ'),
+              EntryDate: today,
+              EntryBarDate: String(cand.Date || today),
+              EntryScore: Number(cand.TotalScore || 0),
+              EntryGrade: String(cand.Grade || '-'),
+              EntrySetup: setupTag,
+              EntryPrice: execPx,
+              InitialShares: shares,
+              RemainingShares: shares,
+              InitialCost: cost,
+              RemainingCost: cost,
+              InitialStop: stdStop,
+              CurrentStop: stdStop,
+              StopReason: 'Başlangıç Stop (Standart)',
+              Tp1Price: effTp1,
+              Tp2Price: effTp2,
+              Tp1Hit: false,
+              Tp2Hit: false,
+              LastPrice: execPx,
+              SessionTag: lq?.SessionTag || 'GİRİŞ',
+              LastBarDate: String(cand.Date || today),
+              MarketValue: cost,
+              UnrealizedPnlUsd: 0,
+              UnrealizedPnlPct: 0,
+              CurrentR: 0
+            };
+            surviving.push(newPos);
+            openSymSet.add(sym);
+
+            const buyEvt = {
+              Date: today,
+              Symbol: sym,
+              Action: 'BUY',
+              Shares: shares,
+              Price: execPx,
+              Value: cost,
+              PnlUsd: 0,
+              PnlPct: 0,
+              RMultiple: 0,
+              Reason: `8/8 Swing'e Hazır (${cand.TotalScore} ${cand.Grade} · ${setupTag}) — ${note}`
+            };
+            closedTrades.push(buyEvt);
+            todayEvents.push(buyEvt);
+            status = 'POZİSYON AÇILDI';
+            note = `${shares} adet @ $${execPx.toFixed(2)} ($${cost.toFixed(2)}) alındı.`;
+          }
+        }
+      }
+    }
+
+    pendingEntries.push({
+      Symbol: sym,
+      Description: String(cand.Description || sym),
+      Exchange: String(cand.Exchange || 'NASDAQ'),
+      TotalScore: Number(cand.TotalScore || 0),
+      Grade: String(cand.Grade || '-'),
+      SetupTag: setupTag,
+      CurrentPrice: round(livePx, 2),
+      EntryPrice: entryTrigger,
+      DistToEntryPct: distToEntryPct,
+      StdStop: stdStop,
+      RiskPct: round(riskPct, 2),
+      Tp1Price: tp1,
+      Tp2Price: tp2,
+      RrTp1: round(rrTp1, 2),
+      PlannedBudgetUsd: targetSlotUsd,
+      TriggerStatus: status,
+      StatusNote: note,
+      TradingViewUrl: String(cand.TradingViewUrl || `https://www.tradingview.com/chart/?symbol=${sym}`)
+    });
+  }
+
+  // ============================================================================
+  // FAZ 3: Portföy Metrikleri ve Günlük Tarihçe Güncellemesi (Idempotent)
+  // ============================================================================
+  const openMarketValue = round(surviving.reduce((acc, p) => acc + Number(p.MarketValue || 0), 0), 2);
+  const unrealizedPnl = round(surviving.reduce((acc, p) => acc + Number(p.UnrealizedPnlUsd || 0), 0), 2);
+  cash = round(cash, 2);
+  realizedPnl = round(realizedPnl, 2);
+  const totalEquity = round(cash + openMarketValue, 2);
+  const totalPnlUsd = round(totalEquity - initialCash, 2);
+  const totalPnlPct = initialCash > 0 ? round((totalPnlUsd / initialCash) * 100, 2) : 0;
+
+  // Win Rate & Avg R (yalnızca kapanış / kâr alma olaylarından)
+  const exits = closedTrades.filter((t) => t.Action !== 'BUY');
+  const wins = exits.filter((t) => Number(t.PnlUsd) > 0).length;
+  const winRatePct = exits.length > 0 ? round((wins / exits.length) * 100, 1) : 0;
+  const avgR = exits.length > 0
+    ? round(exits.reduce((acc, t) => acc + Number(t.RMultiple || 0), 0) / exits.length, 2)
+    : 0;
+
+  let prevEquity = initialCash;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (String(history[i].Date) !== today) {
+      prevEquity = Number(history[i].TotalEquity || initialCash);
+      break;
+    }
+  }
+  const dailyChangeUsd = round(totalEquity - prevEquity, 2);
+  const dailyChangePct = prevEquity > 0 ? round((dailyChangeUsd / prevEquity) * 100, 2) : 0;
+
+  const snap = {
+    Date: today,
+    Cash: cash,
+    Invested: openMarketValue,
+    TotalEquity: totalEquity,
+    DailyChangeUsd: dailyChangeUsd,
+    DailyChangePct: dailyChangePct,
+    TotalPnlUsd: totalPnlUsd,
+    TotalPnlPct: totalPnlPct,
+    OpenCount: surviving.length,
+    ReadyCount: readyCandidates.length,
+    QqqStatus: qqqStatus
+  };
+
+  const existingSnapIdx = history.findIndex((h) => String(h.Date) === today);
+  if (existingSnapIdx >= 0) history[existingSnapIdx] = snap;
+  else history.push(snap);
+
+  const updatedPortfolio = {
+    Version: '2.0',
+    CreatedAt: portfolio.CreatedAt || new Date().toISOString(),
+    LastUpdatedAt: new Date().toISOString(),
+    LastRunDate: today,
+    InitialCash: initialCash,
+    MaxPositions: maxPositions,
+    Cash: cash,
+    OpenMarketValue: openMarketValue,
+    TotalEquity: totalEquity,
+    TotalPnlUsd: totalPnlUsd,
+    TotalPnlPct: totalPnlPct,
+    RealizedPnlUsd: realizedPnl,
+    UnrealizedPnlUsd: unrealizedPnl,
+    DailyChangeUsd: dailyChangeUsd,
+    DailyChangePct: dailyChangePct,
+    WinRatePct: winRatePct,
+    AvgR: avgR,
+    MarketRegime: qqqStatus,
+    MarketNote: marketNote,
+    LiveSession: liveSession || portfolio.LiveSession || null,
+    OpenPositions: surviving,
+    PendingEntries: pendingEntries,
+    ClosedTrades: closedTrades,
+    DailyHistory: history.slice(-180),
+    LastEvents: todayEvents
+  };
+
+  return { Portfolio: updatedPortfolio, TodayEvents: todayEvents, MarketNote: marketNote };
+}
+
+export function updateWatchlistFromScan(existingWatchlist, scanResults, todayTrStr) {
+  const items = [];
+  const idxMap = new Map();
+  for (const it of existingWatchlist?.items || []) {
+    const sym = String(it?.symbol || it?.Symbol || '').trim().toUpperCase();
+    if (!sym || idxMap.has(sym)) continue;
+    idxMap.set(sym, items.length);
+    items.push({
+      symbol: sym,
+      note: it.note != null ? String(it.note) : '',
+      addedAt: it.addedAt || new Date().toISOString(),
+      autoAdded: Boolean(it.autoAdded),
+      swingReady: Boolean(it.swingReady)
+    });
+  }
+
+  const autoAddedSymbols = [];
+  for (const r of scanResults || []) {
+    if (!r?.SwingReady) continue;
+    const sym = String(r.Symbol).toUpperCase();
+    if (idxMap.has(sym)) {
+      items[idxMap.get(sym)].swingReady = true;
+    } else {
+      items.push({
+        symbol: sym,
+        note: `Otomatik eklendi (${todayTrStr}): 8/8 SWING'E HAZIR · Puan ${r.TotalScore} ${r.Grade} · ${r.SetupTag}`,
+        addedAt: new Date().toISOString(),
+        autoAdded: true,
+        swingReady: true
+      });
+      autoAddedSymbols.push(sym);
+    }
+  }
+  return { watchlist: { items }, autoAddedSymbols };
+}
