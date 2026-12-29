@@ -1,74 +1,144 @@
 {
-    "items":  [
-                  {
-                      "symbol":  "CHYM",
-                      "note":  "Otomatik eklendi (24.12.2026): 8/8 SWING\u0027E HAZIR · Puan 89 A+ · ALARM / KIRILIMA YAKIN",
-                      "addedAt":  "2026-12-24T09:59:23.8391000+03:00",
-                      "autoAdded":  true,
-                      "swingReady":  true
-                  },
-                  {
-                      "symbol":  "FIGS",
-                      "note":  "Otomatik eklendi (24.12.2026): 8/8 SWING\u0027E HAZIR · Puan 87 A+ · ALARM / KIRILIMA YAKIN",
-                      "addedAt":  "2026-12-24T09:59:23.8407760+03:00",
-                      "autoAdded":  true,
-                      "swingReady":  true
-                  },
-                  {
-                      "symbol":  "KLAR",
-                      "note":  "Otomatik eklendi (24.12.2026): 8/8 SWING\u0027E HAZIR · Puan 87 A+ · ALARM / KIRILIMA YAKIN",
-                      "addedAt":  "2026-12-24T09:59:23.8407760+03:00",
-                      "autoAdded":  true,
-                      "swingReady":  true
-                  },
-                  {
-                      "symbol":  "CRWD",
-                      "note":  "Otomatik eklendi (24.12.2026): 8/8 SWING\u0027E HAZIR · Puan 86 A+ · ALARM / KIRILIMA YAKIN",
-                      "addedAt":  "2026-12-24T09:59:23.8407760+03:00",
-                      "autoAdded":  true,
-                      "swingReady":  true
-                  },
-                  {
-                      "symbol":  "HPQ",
-                      "note":  "Otomatik eklendi (24.12.2026): 8/8 SWING\u0027E HAZIR · Puan 80 A · ALARM / KIRILIMA YAKIN",
-                      "addedAt":  "2026-12-24T09:59:23.8407760+03:00",
-                      "autoAdded":  true,
-                      "swingReady":  true
-                  },
-                  {
-                      "symbol":  "TSLA",
-                      "note":  "Otomatik eklendi (24.12.2026): 8/8 SWING\u0027E HAZIR · Puan 73 B+ · ALARM / KIRILIMA YAKIN",
-                      "addedAt":  "2026-12-24T09:59:23.8407760+03:00",
-                      "autoAdded":  true,
-                      "swingReady":  true
-                  },
-                  {
-                      "symbol":  "RKT",
-                      "note":  "Otomatik eklendi (25.12.2026): 8/8 SWING\u0027E HAZIR · Puan 89 A+ · ALARM / KIRILIMA YAKIN",
-                      "addedAt":  "2026-12-25T10:11:21.8876618+03:00",
-                      "autoAdded":  true,
-                      "swingReady":  true
-                  },
-                  {
-                      "symbol":  "EQPT",
-                      "note":  "Otomatik eklendi (25.12.2026): 8/8 SWING\u0027E HAZIR · Puan 82 A · KIRILIM",
-                      "addedAt":  "2026-12-25T10:11:21.9102240+03:00",
-                      "autoAdded":  true,
-                      "swingReady":  true
-                  },
-                  {
-                      "symbol":  "GTLB",
-                      "note":  "Otomatik eklendi (25.12.2026): 8/8 SWING\u0027E HAZIR · Puan 81 A · TREND SÜRÜŞÜ",
-                      "addedAt":  "2026-12-25T10:11:21.9162575+03:00",
-                      "autoAdded":  true,
-                      "swingReady":  true
-                  },
-                  {
-                      "symbol":  "LSCC",
-                      "note":  "Otomatik eklendi (25.12.2026): 8/8 SWING\u0027E HAZIR · Puan 78 A · ALARM / KIRILIMA YAKIN",
-                      "addedAt":  "2026-12-25T10:11:21.9162575+03:00",
-                      "autoAdded":  true,
-                      "swingReady":  true
-                  }
-              ]
+  "items": [
+    {
+      "symbol": "CHYM",
+      "note": "Otomatik eklendi (24.12.2026): 8/8 SWING'E HAZIR · Puan 89 A+ · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-24T09:59:23.8391000+03:00",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "FIGS",
+      "note": "Otomatik eklendi (24.12.2026): 8/8 SWING'E HAZIR · Puan 87 A+ · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-24T09:59:23.8407760+03:00",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "KLAR",
+      "note": "Otomatik eklendi (24.12.2026): 8/8 SWING'E HAZIR · Puan 87 A+ · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-24T09:59:23.8407760+03:00",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "CRWD",
+      "note": "Otomatik eklendi (24.12.2026): 8/8 SWING'E HAZIR · Puan 86 A+ · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-24T09:59:23.8407760+03:00",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "HPQ",
+      "note": "Otomatik eklendi (24.12.2026): 8/8 SWING'E HAZIR · Puan 80 A · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-24T09:59:23.8407760+03:00",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "TSLA",
+      "note": "Otomatik eklendi (24.12.2026): 8/8 SWING'E HAZIR · Puan 73 B+ · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-24T09:59:23.8407760+03:00",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "RKT",
+      "note": "Otomatik eklendi (25.12.2026): 8/8 SWING'E HAZIR · Puan 89 A+ · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-25T10:11:21.8876618+03:00",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "EQPT",
+      "note": "Otomatik eklendi (25.12.2026): 8/8 SWING'E HAZIR · Puan 82 A · KIRILIM",
+      "addedAt": "2026-12-25T10:11:21.9102240+03:00",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "GTLB",
+      "note": "Otomatik eklendi (25.12.2026): 8/8 SWING'E HAZIR · Puan 81 A · TREND SÜRÜŞÜ",
+      "addedAt": "2026-12-25T10:11:21.9162575+03:00",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "LSCC",
+      "note": "Otomatik eklendi (25.12.2026): 8/8 SWING'E HAZIR · Puan 78 A · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-25T10:11:21.9162575+03:00",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "REPL",
+      "note": "Otomatik eklendi (29.12.2026): 8/8 SWING'E HAZIR · Puan 89 A+ · KIRILIM",
+      "addedAt": "2026-12-29T19:49:01.781Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "HLIT",
+      "note": "Otomatik eklendi (29.12.2026): 8/8 SWING'E HAZIR · Puan 88 A+ · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-29T19:49:01.781Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "DOLE",
+      "note": "Otomatik eklendi (29.12.2026): 8/8 SWING'E HAZIR · Puan 88 A+ · KIRILIM",
+      "addedAt": "2026-12-29T19:49:01.781Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "ZS",
+      "note": "Otomatik eklendi (29.12.2026): 8/8 SWING'E HAZIR · Puan 88 A+ · KIRILIM",
+      "addedAt": "2026-12-29T19:49:01.781Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "BRBR",
+      "note": "Otomatik eklendi (29.12.2026): 8/8 SWING'E HAZIR · Puan 86 A+ · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-29T19:49:01.781Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "BGS",
+      "note": "Otomatik eklendi (29.12.2026): 8/8 SWING'E HAZIR · Puan 85 A+ · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-29T19:49:01.781Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "GEO",
+      "note": "Otomatik eklendi (29.12.2026): 8/8 SWING'E HAZIR · Puan 84 A · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-29T19:49:01.781Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "CEG",
+      "note": "Otomatik eklendi (29.12.2026): 8/8 SWING'E HAZIR · Puan 83 A · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-29T19:49:01.781Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "BDN",
+      "note": "Otomatik eklendi (29.12.2026): 8/8 SWING'E HAZIR · Puan 83 A · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-29T19:49:01.781Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "SFIX",
+      "note": "Otomatik eklendi (29.12.2026): 8/8 SWING'E HAZIR · Puan 80 A · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2026-12-29T19:49:01.781Z",
+      "autoAdded": true,
+      "swingReady": true
+    }
+  ]
 }

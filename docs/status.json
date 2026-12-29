@@ -1,0 +1,17 @@
+{
+  "updatedAtUtc": "2026-12-29 19:49:11",
+  "updatedAtTrt": "29.12.2026 22:49",
+  "equity": 1000,
+  "cash": 0,
+  "totalPnlUsd": 0,
+  "totalPnlPct": 0,
+  "openCount": 5,
+  "readyCount": 10,
+  "regime": "YÜKSELİŞ TRENDİ - ALIM UYGUN",
+  "reports": [
+    "swing_portfolio_latest.pdf",
+    "swing_top50_latest.pdf",
+    "swing_portfolio_daily_2026-12-29.pdf",
+    "swing_top50_2026-12-29.pdf"
+  ]
+}

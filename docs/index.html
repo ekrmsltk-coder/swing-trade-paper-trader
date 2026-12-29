@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Swing Trade $1.000 Sanal Portföy Paneli — EMA 8/21/50</title>
+  <style>
+    :root { --bg:#0b1120; --card:#111827; --border:#1f2937; --text:#e5e7eb; --muted:#9ca3af; --accent:#3b82f6; --green:#10b981; --red:#ef4444; --amber:#f59e0b; --purple:#8b5cf6; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.48; }
+    .wrap { max-width:1240px; margin:0 auto; padding:22px 16px 48px; }
+    header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid var(--border); }
+    h1 { margin:0; font-size:1.42rem; } .sub { color:var(--muted); font-size:0.86rem; margin-top:2px; }
+    .regime-pill { background:rgba(16,185,129,0.14); color:#6ee7b7; border:1px solid rgba(16,185,129,0.35); padding:6px 13px; border-radius:999px; font-weight:600; font-size:0.82rem; }
+    .regime-pill.bear { background:rgba(239,68,68,0.14); color:#fca5a5; border-color:rgba(239,68,68,0.35); }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:11px; margin-bottom:16px; }
+    .kpi { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:13px; }
+    .kpi .label { color:var(--muted); font-size:0.74rem; text-transform:uppercase; letter-spacing:.04em; }
+    .kpi .value { font-size:1.25rem; font-weight:700; margin-top:4px; }
+    .kpi .hint { color:var(--muted); font-size:0.76rem; margin-top:2px; }
+    .banner { background:rgba(59,130,246,0.08); border:1px solid rgba(59,130,246,0.28); border-radius:10px; padding:11px 14px; margin-bottom:12px; font-size:0.88rem; }
+    .coach { background:rgba(16,185,129,0.07); border-left:3px solid var(--green); border-radius:8px; padding:10px 14px; margin-bottom:16px; font-size:0.88rem; }
+    section { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:15px; margin-bottom:16px; overflow-x:auto; }
+    h2 { margin:0 0 11px; font-size:1.02rem; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; }
+    table { width:100%; border-collapse:collapse; font-size:0.84rem; }
+    th, td { text-align:left; padding:8px 9px; border-bottom:1px solid var(--border); white-space:nowrap; vertical-align:middle; }
+    th { color:var(--muted); font-weight:600; font-size:0.75rem; text-transform:uppercase; }
+    tr:last-child td { border-bottom:none; }
+    .note-cell { white-space:normal; min-width:190px; max-width:300px; font-size:0.78rem; color:#cbd5e1; }
+    .empty { text-align:center; color:var(--muted); padding:16px; }
+    .pos { color:var(--green); } .neg { color:var(--red); } .neu { color:var(--text); }
+    .mini { font-size:0.68rem; background:#1e293b; color:#93c5fd; padding:1px 5px; border-radius:4px; margin-left:3px; }
+    .badge { display:inline-block; padding:2px 8px; border-radius:6px; background:#1f2937; color:#d1d5db; font-size:0.73rem; font-weight:600; }
+    .badge-blue { background:rgba(59,130,246,0.2); color:#93c5fd; }
+    .badge-purple { background:rgba(139,92,246,0.2); color:#c4b5fd; }
+    .st-open { background:rgba(16,185,129,0.2); color:#6ee7b7; }
+    .st-wait { background:rgba(245,158,11,0.2); color:#fcd34d; }
+    .st-skip { background:rgba(239,68,68,0.18); color:#fca5a5; }
+    .btn { display:inline-block; padding:5px 10px; border-radius:7px; text-decoration:none; font-size:0.78rem; font-weight:600; }
+    .btn-primary { background:var(--accent); color:#fff; } .btn-ghost { border:1px solid var(--border); color:var(--text); }
+    .actions { display:flex; gap:6px; }
+    .sym-link { color:#93c5fd; text-decoration:none; } .sym-link:hover { text-decoration:underline; }
+    .filters { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    .fbtn { background:#1f2937; color:#d1d5db; border:1px solid #374151; padding:4px 9px; border-radius:6px; font-size:0.76rem; cursor:pointer; }
+    .fbtn.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .sinput { background:#0b1120; color:var(--text); border:1px solid #374151; border-radius:6px; padding:4px 9px; font-size:0.8rem; width:160px; }
+    .schedule { color:var(--muted); font-size:0.8rem; margin-top:8px; }
+    footer { text-align:center; color:var(--muted); font-size:0.78rem; margin-top:20px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Swing Trade $1.000 Sanal Portföy Paneli</h1>
+        <div class="sub">Cuma Çevik EMA 8/21/50 &bull; 8/8 Swing'e Hazır Takibi &bull; %100 Ücretsiz 7/24 GitHub Actions &amp; Pages</div>
+      </div>
+      <div class="regime-pill ">YÜKSELİŞ TRENDİ - ALIM UYGUN</div>
+    </header>
+
+    <div class="kpis">
+      <div class="kpi"><div class="label">Özsermaye</div><div class="value">$1000.00</div><div class="hint">Başlangıç: $1000</div></div>
+      <div class="kpi"><div class="label">Toplam Getiri</div><div class="value neu">0.00%</div><div class="hint">0.00$</div></div>
+      <div class="kpi"><div class="label">Günlük K/Z</div><div class="value neu">0.00$</div><div class="hint">0.00%</div></div>
+      <div class="kpi"><div class="label">Nakit / Açık</div><div class="value">$0.00</div><div class="hint">5/5 pozisyon ($1000)</div></div>
+      <div class="kpi"><div class="label">Kazanma / Ort. R</div><div class="value">%0.0</div><div class="hint">0.00R</div></div>
+      <div class="kpi"><div class="label">8/8 Swing'e Hazır</div><div class="value pos">10</div><div class="hint">100 hisseden</div></div>
+    </div>
+
+    <div class="banner"><b>QQQ:</b> $674.11 (EMA8 $671.31 / EMA21 $664.14 / EMA50 $673.01) &nbsp;|&nbsp; <b>SPY:</b> $735.77 (YÜKSELİŞ TRENDİ - ALIM UYGUN)</div>
+    <div class="coach"><strong>Portföy &amp; Giriş Kural Notu:</strong> QQQ yükseliş trendinde — 8/8 Swing'e Hazır hisselerde tam pozisyon boyutu (%100 slot) aktif.</div>
+
+    <section>
+      <h2>PDF Raporları (Top 50 &amp; Günlük $1.000 Portföy)</h2>
+      <table>
+        <thead><tr><th>Dosya</th><th>Tür</th><th>Güncellenme (UTC)</th><th>Boyut</th><th>İşlem</th></tr></thead>
+        <tbody><tr>
+        <td><strong>swing_portfolio_latest.pdf</strong></td>
+        <td><span class="badge badge-blue">Günlük $1.000 Portföy</span></td>
+        <td>2026-12-29 19:49:11</td>
+        <td>118 KB</td>
+        <td class="actions">
+          <a class="btn btn-primary" href="reports/swing_portfolio_latest.pdf" target="_blank" rel="noopener">Tarayıcıda Aç</a>
+          <a class="btn btn-ghost" href="reports/swing_portfolio_latest.pdf" download="swing_portfolio_latest.pdf">İndir</a>
+        </td>
+      </tr>
+<tr>
+        <td><strong>swing_top50_latest.pdf</strong></td>
+        <td><span class="badge badge-purple">Top 50 Detaylı</span></td>
+        <td>2026-12-29 19:49:11</td>
+        <td>2.01 MB</td>
+        <td class="actions">
+          <a class="btn btn-primary" href="reports/swing_top50_latest.pdf" target="_blank" rel="noopener">Tarayıcıda Aç</a>
+          <a class="btn btn-ghost" href="reports/swing_top50_latest.pdf" download="swing_top50_latest.pdf">İndir</a>
+        </td>
+      </tr>
+<tr>
+        <td><strong>swing_portfolio_daily_2026-12-29.pdf</strong></td>
+        <td><span class="badge badge-blue">Günlük $1.000 Portföy</span></td>
+        <td>2026-12-29 19:49:11</td>
+        <td>118 KB</td>
+        <td class="actions">
+          <a class="btn btn-primary" href="reports/swing_portfolio_daily_2026-12-29.pdf" target="_blank" rel="noopener">Tarayıcıda Aç</a>
+          <a class="btn btn-ghost" href="reports/swing_portfolio_daily_2026-12-29.pdf" download="swing_portfolio_daily_2026-12-29.pdf">İndir</a>
+        </td>
+      </tr>
+<tr>
+        <td><strong>swing_top50_2026-12-29.pdf</strong></td>
+        <td><span class="badge badge-purple">Top 50 Detaylı</span></td>
+        <td>2026-12-29 19:49:11</td>
+        <td>2.01 MB</td>
+        <td class="actions">
+          <a class="btn btn-primary" href="reports/swing_top50_2026-12-29.pdf" target="_blank" rel="noopener">Tarayıcıda Aç</a>
+          <a class="btn btn-ghost" href="reports/swing_top50_2026-12-29.pdf" download="swing_top50_2026-12-29.pdf">İndir</a>
+        </td>
+      </tr></tbody>
+      </table>
+      <div class="schedule">Otomatik Takvim (Pzt–Cum, yaz/kış saati uyumlu): Premarket 09:00 ET (16:00/17:00 TSİ) &bull; Her 15 dk canlı giriş/stop/TP kontrolü (09:30–15:50 ET) &bull; Gün sonu EMA 8/21 iz süren stop (15:50 ET) &bull; Kapanış +15 dk Top 50 &amp; Portföy PDF (16:15 ET → yazın 23:15, kışın 00:15 TSİ).</div>
+    </section>
+
+    <section>
+      <h2>Sermaye Eğrisi ($1.000 Sanal Portföy)</h2>
+      <svg viewBox="0 0 820 200" style="width:100%;height:auto;display:block;" role="img" aria-label="Sermaye Eğrisi">
+    <defs>
+      <linearGradient id="eqGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#10b981" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="#10b981" stop-opacity="0.02"/>
+      </linearGradient>
+    </defs>
+    <line x1="62" y1="166.0" x2="796" y2="166.0" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>
+      <text x="54" y="170.0" text-anchor="end" fill="#94a3b8" font-size="11">$996</text><line x1="62" y1="129.5" x2="796" y2="129.5" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>
+      <text x="54" y="133.5" text-anchor="end" fill="#94a3b8" font-size="11">$998</text><line x1="62" y1="93.0" x2="796" y2="93.0" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>
+      <text x="54" y="97.0" text-anchor="end" fill="#94a3b8" font-size="11">$1000</text><line x1="62" y1="56.5" x2="796" y2="56.5" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>
+      <text x="54" y="60.5" text-anchor="end" fill="#94a3b8" font-size="11">$1002</text><line x1="62" y1="20.0" x2="796" y2="20.0" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>
+      <text x="54" y="24.0" text-anchor="end" fill="#94a3b8" font-size="11">$1004</text>
+    <line x1="62" y1="93.0" x2="796" y2="93.0" stroke="rgba(148,163,184,0.45)" stroke-dasharray="4 4" stroke-width="1.2"/>
+    <polygon points="62,166.0 62.0,93.0 796.0,93.0 796.0,166.0" fill="url(#eqGrad)"/>
+    <polyline points="62.0,93.0 796.0,93.0" fill="none" stroke="#10b981" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="62.0" cy="93.0" r="3" fill="#10b981" /><circle cx="796.0" cy="93.0" r="4.5" fill="#10b981" />
+    <text x="62" y="190" fill="#94a3b8" font-size="11">Başlangıç</text>
+    
+    <text x="796" y="190" text-anchor="end" fill="#94a3b8" font-size="11">2026-12-29</text>
+  </svg>
+    </section>
+
+    <section>
+      <h2>Açık Pozisyonlar (5/5)</h2>
+      <table>
+        <thead><tr><th>Hisse</th><th>Puan / Setup</th><th>Adet</th><th>Giriş</th><th>Güncel</th><th>Aktif Stop</th><th>TP1 (%25)</th><th>TP2 (%25)</th><th>Açık K/Z (R)</th></tr></thead>
+        <tbody><tr>
+        <td><strong>REPL</strong></td>
+        <td>89 A+ &bull; <span class="badge">KIRILIM</span></td>
+        <td>8.2816</td>
+        <td>$24.15</td>
+        <td>$24.15 <span class="mini">CANLI</span></td>
+        <td>$22.98<div class="sub">Başlangıç Stop (Standart)</div></td>
+        <td>$27.23 </td>
+        <td>$29.00 </td>
+        <td class="neu"><strong>0.00$ (0.00R)</strong></td>
+      </tr>
+<tr>
+        <td><strong>HLIT</strong></td>
+        <td>88 A+ &bull; <span class="badge">ALARM / KIRILIMA YAKIN</span></td>
+        <td>17.4368</td>
+        <td>$11.47</td>
+        <td>$11.47 <span class="mini">CANLI</span></td>
+        <td>$10.90<div class="sub">Başlangıç Stop (Standart)</div></td>
+        <td>$12.10 </td>
+        <td>$12.89 </td>
+        <td class="neu"><strong>0.00$ (0.00R)</strong></td>
+      </tr>
+<tr>
+        <td><strong>DOLE</strong></td>
+        <td>88 A+ &bull; <span class="badge">KIRILIM</span></td>
+        <td>14.0154</td>
+        <td>$14.27</td>
+        <td>$14.27 <span class="mini">CANLI</span></td>
+        <td>$13.87<div class="sub">Başlangıç Stop (Standart)</div></td>
+        <td>$15.05 </td>
+        <td>$16.03 </td>
+        <td class="neu"><strong>0.00$ (0.00R)</strong></td>
+      </tr>
+<tr>
+        <td><strong>ZS</strong></td>
+        <td>88 A+ &bull; <span class="badge">KIRILIM</span></td>
+        <td>0.6871</td>
+        <td>$291.08</td>
+        <td>$291.08 <span class="mini">CANLI</span></td>
+        <td>$282.86<div class="sub">Başlangıç Stop (Standart)</div></td>
+        <td>$309.58 </td>
+        <td>$329.70 </td>
+        <td class="neu"><strong>0.00$ (0.00R)</strong></td>
+      </tr>
+<tr>
+        <td><strong>BGS</strong></td>
+        <td>85 A+ &bull; <span class="badge">ALARM / KIRILIMA YAKIN</span></td>
+        <td>43.8596</td>
+        <td>$4.56</td>
+        <td>$4.56 <span class="mini">CANLI</span></td>
+        <td>$4.45<div class="sub">Başlangıç Stop (Standart)</div></td>
+        <td>$4.81 </td>
+        <td>$5.12 </td>
+        <td class="neu"><strong>0.00$ (0.00R)</strong></td>
+      </tr></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>8/8 Swing'e Hazır Listesi — Giriş Noktası, Stop &amp; Hedef Analizi (10)</h2>
+      <table>
+        <thead><tr><th>Hisse</th><th>Puan / Setup</th><th>Tetik Durumu</th><th>Güncel</th><th>Giriş Tetiği</th><th>Std Stop</th><th>TP1 / TP2</th><th>R:R</th><th>Değerlendirme</th></tr></thead>
+        <tbody><tr>
+        <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:REPL" target="_blank" rel="noopener"><strong>REPL</strong> ↗</a><div class="sub">Replimune Group, Inc.</div></td>
+        <td><strong>89</strong> A+ &bull; KIRILIM</td>
+        <td><span class="badge st-open">POZİSYON AÇILDI</span></td>
+        <td>$24.15</td>
+        <td><strong>$24.13</strong><div class="sub">+0.06%</div></td>
+        <td>$22.98<div class="sub">-4.8%</div></td>
+        <td>$27.23 / $29.00</td>
+        <td><strong>2.70R</strong></td>
+        <td class="note-cell">8.2816 adet @ $24.15 ($200.00) alındı.</td>
+      </tr>
+<tr>
+        <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:HLIT" target="_blank" rel="noopener"><strong>HLIT</strong> ↗</a><div class="sub">Harmonic Inc.</div></td>
+        <td><strong>88</strong> A+ &bull; ALARM / KIRILIMA YAKIN</td>
+        <td><span class="badge st-open">POZİSYON AÇILDI</span></td>
+        <td>$11.29</td>
+        <td><strong>$11.47</strong><div class="sub">-1.61%</div></td>
+        <td>$10.90<div class="sub">-4.9%</div></td>
+        <td>$12.10 / $12.89</td>
+        <td><strong>1.13R</strong></td>
+        <td class="note-cell">17.4368 adet @ $11.47 ($200.00) alındı.</td>
+      </tr>
+<tr>
+        <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:DOLE" target="_blank" rel="noopener"><strong>DOLE</strong> ↗</a><div class="sub">Dole plc</div></td>
+        <td><strong>88</strong> A+ &bull; KIRILIM</td>
+        <td><span class="badge st-open">POZİSYON AÇILDI</span></td>
+        <td>$14.27</td>
+        <td><strong>$14.23</strong><div class="sub">+0.25%</div></td>
+        <td>$13.87<div class="sub">-2.5%</div></td>
+        <td>$15.01 / $15.99</td>
+        <td><strong>2.20R</strong></td>
+        <td class="note-cell">14.0154 adet @ $14.27 ($200.00) alındı.</td>
+      </tr>
+<tr>
+        <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:ZS" target="_blank" rel="noopener"><strong>ZS</strong> ↗</a><div class="sub">Zscaler, Inc.</div></td>
+        <td><strong>88</strong> A+ &bull; KIRILIM</td>
+        <td><span class="badge st-open">POZİSYON AÇILDI</span></td>
+        <td>$291.08</td>
+        <td><strong>$292.43</strong><div class="sub">-0.46%</div></td>
+        <td>$282.86<div class="sub">-3.3%</div></td>
+        <td>$309.58 / $329.70</td>
+        <td><strong>1.79R</strong></td>
+        <td class="note-cell">0.6871 adet @ $291.08 ($200.00) alındı.</td>
+      </tr>
+<tr>
+        <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:BRBR" target="_blank" rel="noopener"><strong>BRBR</strong> ↗</a><div class="sub">BellRing Brands, Inc.</div></td>
+        <td><strong>86</strong> A+ &bull; ALARM / KIRILIMA YAKIN</td>
+        <td><span class="badge st-wait">TETİK BEKLİYOR</span></td>
+        <td>$17.69</td>
+        <td><strong>$17.88</strong><div class="sub">-1.06%</div></td>
+        <td>$17.00<div class="sub">-4.9%</div></td>
+        <td>$18.87 / $20.10</td>
+        <td><strong>1.12R</strong></td>
+        <td class="note-cell">Kırılım alarmına 1.06% kaldı ($17.69 → $17.88).</td>
+      </tr>
+<tr>
+        <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:BGS" target="_blank" rel="noopener"><strong>BGS</strong> ↗</a><div class="sub">B&amp;G Foods, Inc.</div></td>
+        <td><strong>85</strong> A+ &bull; ALARM / KIRILIMA YAKIN</td>
+        <td><span class="badge st-open">POZİSYON AÇILDI</span></td>
+        <td>$4.55</td>
+        <td><strong>$4.56</strong><div class="sub">-0.28%</div></td>
+        <td>$4.45<div class="sub">-2.3%</div></td>
+        <td>$4.81 / $5.12</td>
+        <td><strong>2.39R</strong></td>
+        <td class="note-cell">43.8596 adet @ $4.56 ($200.00) alındı.</td>
+      </tr>
+<tr>
+        <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:GEO" target="_blank" rel="noopener"><strong>GEO</strong> ↗</a><div class="sub">Geo Group Inc (The) REIT</div></td>
+        <td><strong>84</strong> A &bull; ALARM / KIRILIMA YAKIN</td>
+        <td><span class="badge st-wait">TETİK BEKLİYOR</span></td>
+        <td>$33.64</td>
+        <td><strong>$34.23</strong><div class="sub">-1.72%</div></td>
+        <td>$32.54<div class="sub">-4.9%</div></td>
+        <td>$36.11 / $38.46</td>
+        <td><strong>1.11R</strong></td>
+        <td class="note-cell">Kırılım alarmına 1.72% kaldı ($33.64 → $34.23).</td>
+      </tr>
+<tr>
+        <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:CEG" target="_blank" rel="noopener"><strong>CEG</strong> ↗</a><div class="sub">Constellation Energy Corporation</div></td>
+        <td><strong>83</strong> A &bull; ALARM / KIRILIMA YAKIN</td>
+        <td><span class="badge st-wait">TETİK BEKLİYOR</span></td>
+        <td>$277.27</td>
+        <td><strong>$283.37</strong><div class="sub">-2.15%</div></td>
+        <td>$271.66<div class="sub">-4.1%</div></td>
+        <td>$298.96 / $318.39</td>
+        <td><strong>1.33R</strong></td>
+        <td class="note-cell">Kırılım alarmına 2.15% kaldı ($277.26 → $283.37).</td>
+      </tr>
+<tr>
+        <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:BDN" target="_blank" rel="noopener"><strong>BDN</strong> ↗</a><div class="sub">Brandywine Realty Trust</div></td>
+        <td><strong>83</strong> A &bull; ALARM / KIRILIMA YAKIN</td>
+        <td><span class="badge st-wait">TETİK BEKLİYOR</span></td>
+        <td>$3.07</td>
+        <td><strong>$3.09</strong><div class="sub">-0.81%</div></td>
+        <td>$3.03<div class="sub">-2.0%</div></td>
+        <td>$3.33 / $3.55</td>
+        <td><strong>3.74R</strong></td>
+        <td class="note-cell">Kırılım alarmına 0.81% kaldı ($3.06 → $3.09).</td>
+      </tr>
+<tr>
+        <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:SFIX" target="_blank" rel="noopener"><strong>SFIX</strong> ↗</a><div class="sub">Stitch Fix, Inc.</div></td>
+        <td><strong>80</strong> A &bull; ALARM / KIRILIMA YAKIN</td>
+        <td><span class="badge st-wait">TETİK BEKLİYOR</span></td>
+        <td>$3.67</td>
+        <td><strong>$3.71</strong><div class="sub">-1.21%</div></td>
+        <td>$3.56<div class="sub">-4.1%</div></td>
+        <td>$3.92 / $4.17</td>
+        <td><strong>1.33R</strong></td>
+        <td class="note-cell">Kırılım alarmına 1.21% kaldı ($3.67 → $3.71).</td>
+      </tr></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Son İşlemler &amp; Kapanan Pozisyonlar</h2>
+      <table>
+        <thead><tr><th>Tarih</th><th>Hisse</th><th>İşlem</th><th>Adet</th><th>Fiyat</th><th>K/Z (R)</th><th>Neden</th></tr></thead>
+        <tbody><tr>
+        <td>2026-12-29</td>
+        <td><strong>BGS</strong></td>
+        <td><span class="badge">BUY</span></td>
+        <td>43.8596</td>
+        <td>$4.56</td>
+        <td class="neu"><strong>—</strong></td>
+        <td class="note-cell">8/8 Swing'e Hazır (85 A+ · ALARM / KIRILIMA YAKIN) — Düşen trend çizgisi ($4.56) kırıldı, alım tetiklendi.</td>
+      </tr>
+<tr>
+        <td>2026-12-29</td>
+        <td><strong>ZS</strong></td>
+        <td><span class="badge">BUY</span></td>
+        <td>0.6871</td>
+        <td>$291.08</td>
+        <td class="neu"><strong>—</strong></td>
+        <td class="note-cell">8/8 Swing'e Hazır (88 A+ · KIRILIM) — Kırılım onaylı (giriş $292.43 civarı).</td>
+      </tr>
+<tr>
+        <td>2026-12-29</td>
+        <td><strong>DOLE</strong></td>
+        <td><span class="badge">BUY</span></td>
+        <td>14.0154</td>
+        <td>$14.27</td>
+        <td class="neu"><strong>—</strong></td>
+        <td class="note-cell">8/8 Swing'e Hazır (88 A+ · KIRILIM) — Kırılım onaylı (giriş $14.23 civarı).</td>
+      </tr>
+<tr>
+        <td>2026-12-29</td>
+        <td><strong>HLIT</strong></td>
+        <td><span class="badge">BUY</span></td>
+        <td>17.4368</td>
+        <td>$11.47</td>
+        <td class="neu"><strong>—</strong></td>
+        <td class="note-cell">8/8 Swing'e Hazır (88 A+ · ALARM / KIRILIMA YAKIN) — Düşen trend çizgisi ($11.47) kırıldı, alım tetiklendi.</td>
+      </tr>
+<tr>
+        <td>2026-12-29</td>
+        <td><strong>REPL</strong></td>
+        <td><span class="badge">BUY</span></td>
+        <td>8.2816</td>
+        <td>$24.15</td>
+        <td class="neu"><strong>—</strong></td>
+        <td class="note-cell">8/8 Swing'e Hazır (89 A+ · KIRILIM) — Kırılım onaylı (giriş $24.13 civarı).</td>
+      </tr></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>
+        <span>En İyi 50 Hisse Tarama Tablosu</span>
+        <span class="filters">
+          <button class="fbtn active" onclick="filterT50('ALL', this)">Tümü (50)</button>
+          <button class="fbtn" onclick="filterT50('READY', this)">8/8 Hazır (10)</button>
+          <button class="fbtn" onclick="filterT50('KIRILIM', this)">Kırılım</button>
+          <button class="fbtn" onclick="filterT50('ALARM', this)">Alarm</button>
+          <input class="sinput" id="t50Search" placeholder="Sembol ara..." oninput="applyT50()" />
+        </span>
+      </h2>
+      <table>
+        <thead><tr><th>#</th><th>Sembol</th><th>Puan</th><th>Kural</th><th>Setup</th><th>Fiyat</th><th>Gün%</th><th>Ralli%</th><th>Giriş</th><th>Stop</th><th>TP1</th><th>R:R</th></tr></thead>
+        <tbody><tr class="t50-row" data-sym="avpt" data-ready="0" data-setup="KIRILIM">
+      <td>1</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:AVPT" target="_blank" rel="noopener"><strong>AVPT</strong> ↗</a></td>
+      <td><strong>89</strong> A+</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$19.31</td>
+      <td class="pos">+1.77%</td>
+      <td>+55.1%</td>
+      <td>$19.31</td>
+      <td>$18.88</td>
+      <td>$20.37</td>
+      <td><strong>2.50R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="repl" data-ready="1" data-setup="KIRILIM">
+      <td>2</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:REPL" target="_blank" rel="noopener"><strong>REPL</strong> ↗</a></td>
+      <td><strong>89</strong> A+</td>
+      <td><span class="badge st-open">8/8</span></td>
+      <td>KIRILIM</td>
+      <td>$24.13</td>
+      <td class="pos">+3.83%</td>
+      <td>+155.2%</td>
+      <td>$24.13</td>
+      <td>$22.98</td>
+      <td>$27.23</td>
+      <td><strong>2.70R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="xers" data-ready="0" data-setup="KIRILIM">
+      <td>3</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:XERS" target="_blank" rel="noopener"><strong>XERS</strong> ↗</a></td>
+      <td><strong>89</strong> A+</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$20.94</td>
+      <td class="pos">+2.35%</td>
+      <td>+135.7%</td>
+      <td>$20.94</td>
+      <td>$20.38</td>
+      <td>$22.09</td>
+      <td><strong>2.04R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="hlit" data-ready="1" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>4</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:HLIT" target="_blank" rel="noopener"><strong>HLIT</strong> ↗</a></td>
+      <td><strong>88</strong> A+</td>
+      <td><span class="badge st-open">8/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$11.28</td>
+      <td class="pos">+2.35%</td>
+      <td>+26.5%</td>
+      <td>$11.47</td>
+      <td>$10.90</td>
+      <td>$12.10</td>
+      <td><strong>1.13R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="dole" data-ready="1" data-setup="KIRILIM">
+      <td>5</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:DOLE" target="_blank" rel="noopener"><strong>DOLE</strong> ↗</a></td>
+      <td><strong>88</strong> A+</td>
+      <td><span class="badge st-open">8/8</span></td>
+      <td>KIRILIM</td>
+      <td>$14.23</td>
+      <td class="pos">+1.46%</td>
+      <td>+15.2%</td>
+      <td>$14.23</td>
+      <td>$13.87</td>
+      <td>$15.01</td>
+      <td><strong>2.20R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="gen" data-ready="0" data-setup="KIRILIM">
+      <td>6</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:GEN" target="_blank" rel="noopener"><strong>GEN</strong> ↗</a></td>
+      <td><strong>88</strong> A+</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$33.17</td>
+      <td class="pos">+1.89%</td>
+      <td>+62.6%</td>
+      <td>$33.17</td>
+      <td>$32.30</td>
+      <td>$35.00</td>
+      <td><strong>2.09R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="zs" data-ready="1" data-setup="KIRILIM">
+      <td>7</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:ZS" target="_blank" rel="noopener"><strong>ZS</strong> ↗</a></td>
+      <td><strong>88</strong> A+</td>
+      <td><span class="badge st-open">8/8</span></td>
+      <td>KIRILIM</td>
+      <td>$292.43</td>
+      <td class="pos">+0.89%</td>
+      <td>+92.6%</td>
+      <td>$292.43</td>
+      <td>$282.86</td>
+      <td>$309.58</td>
+      <td><strong>1.79R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="frog" data-ready="0" data-setup="KIRILIM">
+      <td>8</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:FROG" target="_blank" rel="noopener"><strong>FROG</strong> ↗</a></td>
+      <td><strong>87</strong> A+</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$119.94</td>
+      <td class="pos">+3.14%</td>
+      <td>+67.8%</td>
+      <td>$119.94</td>
+      <td>$114.71</td>
+      <td>$126.54</td>
+      <td><strong>1.26R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="brbr" data-ready="1" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>9</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:BRBR" target="_blank" rel="noopener"><strong>BRBR</strong> ↗</a></td>
+      <td><strong>86</strong> A+</td>
+      <td><span class="badge st-open">8/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$17.73</td>
+      <td class="pos">+3.08%</td>
+      <td>+147.5%</td>
+      <td>$17.88</td>
+      <td>$17.00</td>
+      <td>$18.87</td>
+      <td><strong>1.12R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="adma" data-ready="0" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>10</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:ADMA" target="_blank" rel="noopener"><strong>ADMA</strong> ↗</a></td>
+      <td><strong>86</strong> A+</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$13.52</td>
+      <td class="pos">+0.48%</td>
+      <td>+69.8%</td>
+      <td>$13.62</td>
+      <td>$13.30</td>
+      <td>$14.50</td>
+      <td><strong>2.69R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="bgs" data-ready="1" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>11</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:BGS" target="_blank" rel="noopener"><strong>BGS</strong> ↗</a></td>
+      <td><strong>85</strong> A+</td>
+      <td><span class="badge st-open">8/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$4.56</td>
+      <td class="pos">+0.44%</td>
+      <td>+129.2%</td>
+      <td>$4.56</td>
+      <td>$4.45</td>
+      <td>$4.81</td>
+      <td><strong>2.39R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="extr" data-ready="0" data-setup="KIRILIM">
+      <td>12</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:EXTR" target="_blank" rel="noopener"><strong>EXTR</strong> ↗</a></td>
+      <td><strong>84</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$34.20</td>
+      <td class="pos">+2.83%</td>
+      <td>+69.8%</td>
+      <td>$34.20</td>
+      <td>$32.71</td>
+      <td>$36.08</td>
+      <td><strong>1.26R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="akam" data-ready="0" data-setup="KIRILIM">
+      <td>13</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:AKAM" target="_blank" rel="noopener"><strong>AKAM</strong> ↗</a></td>
+      <td><strong>84</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$121.36</td>
+      <td class="pos">+3.47%</td>
+      <td>+57.0%</td>
+      <td>$121.36</td>
+      <td>$115.62</td>
+      <td>$128.03</td>
+      <td><strong>1.16R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="geo" data-ready="1" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>14</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:GEO" target="_blank" rel="noopener"><strong>GEO</strong> ↗</a></td>
+      <td><strong>84</strong> A</td>
+      <td><span class="badge st-open">8/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$33.76</td>
+      <td class="pos">+1.90%</td>
+      <td>+42.6%</td>
+      <td>$34.23</td>
+      <td>$32.54</td>
+      <td>$36.11</td>
+      <td><strong>1.11R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="csco" data-ready="0" data-setup="KIRILIM">
+      <td>15</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:CSCO" target="_blank" rel="noopener"><strong>CSCO</strong> ↗</a></td>
+      <td><strong>84</strong> A</td>
+      <td><span class="badge ">6/8</span></td>
+      <td>KIRILIM</td>
+      <td>$134.65</td>
+      <td class="pos">+1.85%</td>
+      <td>+48.9%</td>
+      <td>$134.65</td>
+      <td>$131.66</td>
+      <td>$142.06</td>
+      <td><strong>2.48R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="ceg" data-ready="1" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>16</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:CEG" target="_blank" rel="noopener"><strong>CEG</strong> ↗</a></td>
+      <td><strong>83</strong> A</td>
+      <td><span class="badge st-open">8/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$278.29</td>
+      <td class="pos">+1.17%</td>
+      <td>+23.2%</td>
+      <td>$283.37</td>
+      <td>$271.66</td>
+      <td>$298.96</td>
+      <td><strong>1.33R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="mrvi" data-ready="0" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>17</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:MRVI" target="_blank" rel="noopener"><strong>MRVI</strong> ↗</a></td>
+      <td><strong>83</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$8.37</td>
+      <td class="pos">+4.10%</td>
+      <td>+36.2%</td>
+      <td>$8.63</td>
+      <td>$7.95</td>
+      <td>$9.10</td>
+      <td><strong>0.71R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="crwd" data-ready="0" data-setup="KIRILIM">
+      <td>18</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:CRWD" target="_blank" rel="noopener"><strong>CRWD</strong> ↗</a></td>
+      <td><strong>83</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$262.01</td>
+      <td class="pos">+1.05%</td>
+      <td>+43.0%</td>
+      <td>$262.01</td>
+      <td>$252.73</td>
+      <td>$278.37</td>
+      <td><strong>1.76R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="bdn" data-ready="1" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>19</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:BDN" target="_blank" rel="noopener"><strong>BDN</strong> ↗</a></td>
+      <td><strong>83</strong> A</td>
+      <td><span class="badge st-open">8/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$3.07</td>
+      <td class="pos">+0.16%</td>
+      <td>+31.6%</td>
+      <td>$3.09</td>
+      <td>$3.03</td>
+      <td>$3.33</td>
+      <td><strong>3.74R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="txg" data-ready="0" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>20</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:TXG" target="_blank" rel="noopener"><strong>TXG</strong> ↗</a></td>
+      <td><strong>82</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$73.06</td>
+      <td class="pos">+3.21%</td>
+      <td>+51.4%</td>
+      <td>$74.63</td>
+      <td>$68.91</td>
+      <td>$78.73</td>
+      <td><strong>0.72R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="okta" data-ready="0" data-setup="KIRILIM">
+      <td>21</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:OKTA" target="_blank" rel="noopener"><strong>OKTA</strong> ↗</a></td>
+      <td><strong>82</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$241.56</td>
+      <td class="pos">+4.59%</td>
+      <td>+49.2%</td>
+      <td>$241.56</td>
+      <td>$225.45</td>
+      <td>$254.85</td>
+      <td><strong>0.82R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="amrx" data-ready="0" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>22</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:AMRX" target="_blank" rel="noopener"><strong>AMRX</strong> ↗</a></td>
+      <td><strong>82</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$22.42</td>
+      <td class="pos">+1.08%</td>
+      <td>+44.2%</td>
+      <td>$23.11</td>
+      <td>$21.98</td>
+      <td>$24.38</td>
+      <td><strong>1.12R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="uti" data-ready="0" data-setup="KIRILIM">
+      <td>23</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:UTI" target="_blank" rel="noopener"><strong>UTI</strong> ↗</a></td>
+      <td><strong>81</strong> A</td>
+      <td><span class="badge ">6/8</span></td>
+      <td>KIRILIM</td>
+      <td>$28.34</td>
+      <td class="pos">+4.96%</td>
+      <td>+61.0%</td>
+      <td>$28.34</td>
+      <td>$26.11</td>
+      <td>$29.90</td>
+      <td><strong>0.70R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="tenb" data-ready="0" data-setup="KIRILIM">
+      <td>24</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:TENB" target="_blank" rel="noopener"><strong>TENB</strong> ↗</a></td>
+      <td><strong>81</strong> A</td>
+      <td><span class="badge ">6/8</span></td>
+      <td>KIRILIM</td>
+      <td>$59.42</td>
+      <td class="pos">+2.52%</td>
+      <td>+80.7%</td>
+      <td>$59.42</td>
+      <td>$55.56</td>
+      <td>$62.69</td>
+      <td><strong>0.85R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="rbrk" data-ready="0" data-setup="KIRILIM">
+      <td>25</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:RBRK" target="_blank" rel="noopener"><strong>RBRK</strong> ↗</a></td>
+      <td><strong>81</strong> A</td>
+      <td><span class="badge ">6/8</span></td>
+      <td>KIRILIM</td>
+      <td>$148.68</td>
+      <td class="pos">+3.44%</td>
+      <td>+47.3%</td>
+      <td>$148.68</td>
+      <td>$139.47</td>
+      <td>$156.85</td>
+      <td><strong>0.89R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="ntsk" data-ready="0" data-setup="KIRILIM">
+      <td>26</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:NTSK" target="_blank" rel="noopener"><strong>NTSK</strong> ↗</a></td>
+      <td><strong>81</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$41.25</td>
+      <td class="pos">+2.15%</td>
+      <td>+141.7%</td>
+      <td>$41.25</td>
+      <td>$39.09</td>
+      <td>$43.52</td>
+      <td><strong>1.05R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="evlv" data-ready="0" data-setup="TREND SÜRÜŞÜ">
+      <td>27</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:EVLV" target="_blank" rel="noopener"><strong>EVLV</strong> ↗</a></td>
+      <td><strong>81</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>TREND SÜRÜŞÜ</td>
+      <td>$5.80</td>
+      <td class="pos">+1.13%</td>
+      <td>+67.7%</td>
+      <td>$5.80</td>
+      <td>$5.63</td>
+      <td>$6.23</td>
+      <td><strong>2.43R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="gtn" data-ready="0" data-setup="KIRILIM">
+      <td>28</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:GTN" target="_blank" rel="noopener"><strong>GTN</strong> ↗</a></td>
+      <td><strong>81</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$8.20</td>
+      <td class="pos">+2.82%</td>
+      <td>+93.6%</td>
+      <td>$8.20</td>
+      <td>$7.79</td>
+      <td>$8.66</td>
+      <td><strong>1.09R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="smpl" data-ready="0" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>29</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:SMPL" target="_blank" rel="noopener"><strong>SMPL</strong> ↗</a></td>
+      <td><strong>81</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$13.32</td>
+      <td class="pos">+1.72%</td>
+      <td>+44.5%</td>
+      <td>$13.59</td>
+      <td>$12.88</td>
+      <td>$14.33</td>
+      <td><strong>1.06R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="eye" data-ready="0" data-setup="TREND SÜRÜŞÜ">
+      <td>30</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:EYE" target="_blank" rel="noopener"><strong>EYE</strong> ↗</a></td>
+      <td><strong>81</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>TREND SÜRÜŞÜ</td>
+      <td>$18.52</td>
+      <td class="pos">+2.95%</td>
+      <td>+32.6%</td>
+      <td>$18.52</td>
+      <td>$17.77</td>
+      <td>$19.78</td>
+      <td><strong>1.69R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="sfix" data-ready="1" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>31</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:SFIX" target="_blank" rel="noopener"><strong>SFIX</strong> ↗</a></td>
+      <td><strong>80</strong> A</td>
+      <td><span class="badge st-open">8/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$3.67</td>
+      <td class="pos">+1.24%</td>
+      <td>+80.0%</td>
+      <td>$3.71</td>
+      <td>$3.56</td>
+      <td>$3.92</td>
+      <td><strong>1.33R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="beam" data-ready="0" data-setup="TREND SÜRÜŞÜ">
+      <td>32</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:BEAM" target="_blank" rel="noopener"><strong>BEAM</strong> ↗</a></td>
+      <td><strong>79</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>TREND SÜRÜŞÜ</td>
+      <td>$26.63</td>
+      <td class="pos">+1.99%</td>
+      <td>+44.4%</td>
+      <td>$26.63</td>
+      <td>$25.31</td>
+      <td>$29.52</td>
+      <td><strong>2.19R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="s" data-ready="0" data-setup="KIRILIM">
+      <td>33</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:S" target="_blank" rel="noopener"><strong>S</strong> ↗</a></td>
+      <td><strong>79</strong> A</td>
+      <td><span class="badge ">6/8</span></td>
+      <td>KIRILIM</td>
+      <td>$36.16</td>
+      <td class="pos">+3.82%</td>
+      <td>+70.2%</td>
+      <td>$36.16</td>
+      <td>$33.87</td>
+      <td>$38.15</td>
+      <td><strong>0.87R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="panw" data-ready="0" data-setup="TREND SÜRÜŞÜ">
+      <td>34</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:PANW" target="_blank" rel="noopener"><strong>PANW</strong> ↗</a></td>
+      <td><strong>79</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>TREND SÜRÜŞÜ</td>
+      <td>$506.83</td>
+      <td class="pos">+1.34%</td>
+      <td>+68.3%</td>
+      <td>$506.83</td>
+      <td>$492.42</td>
+      <td>$534.71</td>
+      <td><strong>1.93R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="sei" data-ready="0" data-setup="KIRILIM">
+      <td>35</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:SEI" target="_blank" rel="noopener"><strong>SEI</strong> ↗</a></td>
+      <td><strong>79</strong> A</td>
+      <td><span class="badge ">6/8</span></td>
+      <td>KIRILIM</td>
+      <td>$72.71</td>
+      <td class="pos">+1.49%</td>
+      <td>+52.4%</td>
+      <td>$72.71</td>
+      <td>$68.97</td>
+      <td>$76.71</td>
+      <td><strong>1.07R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="net" data-ready="0" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>36</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:NET" target="_blank" rel="noopener"><strong>NET</strong> ↗</a></td>
+      <td><strong>79</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$397.78</td>
+      <td class="pos">+1.01%</td>
+      <td>+71.3%</td>
+      <td>$400.31</td>
+      <td>$386.46</td>
+      <td>$422.33</td>
+      <td><strong>1.59R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="rare" data-ready="0" data-setup="TREND SÜRÜŞÜ">
+      <td>37</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:RARE" target="_blank" rel="noopener"><strong>RARE</strong> ↗</a></td>
+      <td><strong>79</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>TREND SÜRÜŞÜ</td>
+      <td>$18.81</td>
+      <td class="pos">+0.94%</td>
+      <td>+43.0%</td>
+      <td>$18.81</td>
+      <td>$18.38</td>
+      <td>$20.14</td>
+      <td><strong>3.10R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="you" data-ready="0" data-setup="KIRILIM">
+      <td>38</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:YOU" target="_blank" rel="noopener"><strong>YOU</strong> ↗</a></td>
+      <td><strong>78</strong> A</td>
+      <td><span class="badge ">5/8</span></td>
+      <td>KIRILIM</td>
+      <td>$59.97</td>
+      <td class="pos">+3.18%</td>
+      <td>+57.8%</td>
+      <td>$59.97</td>
+      <td>$54.34</td>
+      <td>$63.27</td>
+      <td><strong>0.59R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="crmd" data-ready="0" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>39</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:CRMD" target="_blank" rel="noopener"><strong>CRMD</strong> ↗</a></td>
+      <td><strong>78</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$6.07</td>
+      <td class="pos">+0.08%</td>
+      <td>+39.8%</td>
+      <td>$6.13</td>
+      <td>$5.92</td>
+      <td>$6.47</td>
+      <td><strong>1.60R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="flex" data-ready="0" data-setup="KIRILIM">
+      <td>40</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:FLEX" target="_blank" rel="noopener"><strong>FLEX</strong> ↗</a></td>
+      <td><strong>78</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$87.54</td>
+      <td class="pos">+2.57%</td>
+      <td>+48.1%</td>
+      <td>$87.54</td>
+      <td>$83.60</td>
+      <td>$92.35</td>
+      <td><strong>1.22R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="shop" data-ready="0" data-setup="TREND SÜRÜŞÜ">
+      <td>41</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:SHOP" target="_blank" rel="noopener"><strong>SHOP</strong> ↗</a></td>
+      <td><strong>78</strong> A</td>
+      <td><span class="badge ">6/8</span></td>
+      <td>TREND SÜRÜŞÜ</td>
+      <td>$175.76</td>
+      <td class="pos">+0.39%</td>
+      <td>+50.2%</td>
+      <td>$175.76</td>
+      <td>$171.40</td>
+      <td>$185.43</td>
+      <td><strong>2.22R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="figs" data-ready="0" data-setup="TREND SÜRÜŞÜ">
+      <td>42</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:FIGS" target="_blank" rel="noopener"><strong>FIGS</strong> ↗</a></td>
+      <td><strong>77</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>TREND SÜRÜŞÜ</td>
+      <td>$22.32</td>
+      <td class="pos">+1.62%</td>
+      <td>+105.4%</td>
+      <td>$22.32</td>
+      <td>$21.58</td>
+      <td>$24.26</td>
+      <td><strong>2.65R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="mrna" data-ready="0" data-setup="KIRILIM">
+      <td>43</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:MRNA" target="_blank" rel="noopener"><strong>MRNA</strong> ↗</a></td>
+      <td><strong>76</strong> A</td>
+      <td><span class="badge ">6/8</span></td>
+      <td>KIRILIM</td>
+      <td>$249.60</td>
+      <td class="pos">+6.29%</td>
+      <td>+57.4%</td>
+      <td>$249.60</td>
+      <td>$228.25</td>
+      <td>$282.50</td>
+      <td><strong>1.54R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="clf" data-ready="0" data-setup="KIRILIM">
+      <td>44</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:CLF" target="_blank" rel="noopener"><strong>CLF</strong> ↗</a></td>
+      <td><strong>76</strong> A</td>
+      <td><span class="badge ">6/8</span></td>
+      <td>KIRILIM</td>
+      <td>$13.77</td>
+      <td class="pos">+0.55%</td>
+      <td>+31.0%</td>
+      <td>$13.77</td>
+      <td>$13.35</td>
+      <td>$14.53</td>
+      <td><strong>1.78R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="ftnt" data-ready="0" data-setup="KIRILIM">
+      <td>45</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:FTNT" target="_blank" rel="noopener"><strong>FTNT</strong> ↗</a></td>
+      <td><strong>76</strong> A</td>
+      <td><span class="badge ">6/8</span></td>
+      <td>KIRILIM</td>
+      <td>$207.37</td>
+      <td class="pos">+2.26%</td>
+      <td>+72.4%</td>
+      <td>$207.37</td>
+      <td>$199.22</td>
+      <td>$218.77</td>
+      <td><strong>1.40R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="miax" data-ready="0" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>46</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:MIAX" target="_blank" rel="noopener"><strong>MIAX</strong> ↗</a></td>
+      <td><strong>76</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$39.39</td>
+      <td class="pos">+1.44%</td>
+      <td>+39.3%</td>
+      <td>$40.48</td>
+      <td>$38.52</td>
+      <td>$42.71</td>
+      <td><strong>1.14R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="avah" data-ready="0" data-setup="TREND SÜRÜŞÜ">
+      <td>47</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:AVAH" target="_blank" rel="noopener"><strong>AVAH</strong> ↗</a></td>
+      <td><strong>75</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>TREND SÜRÜŞÜ</td>
+      <td>$13.34</td>
+      <td class="pos">+0.26%</td>
+      <td>+18.2%</td>
+      <td>$13.34</td>
+      <td>$13.01</td>
+      <td>$14.19</td>
+      <td><strong>2.62R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="rpd" data-ready="0" data-setup="KIRILIM">
+      <td>48</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NASDAQ:RPD" target="_blank" rel="noopener"><strong>RPD</strong> ↗</a></td>
+      <td><strong>75</strong> A</td>
+      <td><span class="badge ">5/8</span></td>
+      <td>KIRILIM</td>
+      <td>$22.41</td>
+      <td class="pos">+4.06%</td>
+      <td>+88.2%</td>
+      <td>$22.41</td>
+      <td>$20.87</td>
+      <td>$23.64</td>
+      <td><strong>0.80R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="aten" data-ready="0" data-setup="ALARM / KIRILIMA YAKIN">
+      <td>49</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:ATEN" target="_blank" rel="noopener"><strong>ATEN</strong> ↗</a></td>
+      <td><strong>75</strong> A</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>ALARM / KIRILIMA YAKIN</td>
+      <td>$47.34</td>
+      <td class="pos">+2.25%</td>
+      <td>+114.9%</td>
+      <td>$47.62</td>
+      <td>$45.19</td>
+      <td>$50.24</td>
+      <td><strong>1.08R</strong></td>
+    </tr>
+<tr class="t50-row" data-sym="bwlp" data-ready="0" data-setup="KIRILIM">
+      <td>50</td>
+      <td><a class="sym-link" href="https://www.tradingview.com/chart/?symbol=NYSE:BWLP" target="_blank" rel="noopener"><strong>BWLP</strong> ↗</a></td>
+      <td><strong>74</strong> B+</td>
+      <td><span class="badge ">7/8</span></td>
+      <td>KIRILIM</td>
+      <td>$24.16</td>
+      <td class="pos">+3.25%</td>
+      <td>+18.9%</td>
+      <td>$24.16</td>
+      <td>$23.24</td>
+      <td>$25.49</td>
+      <td><strong>1.44R</strong></td>
+    </tr></tbody>
+      </table>
+    </section>
+
+    <footer>Sanal işlem laboratuvarıdır; yatırım tavsiyesi değildir. &bull; Son derleme: 29.12.2026 22:49 TSİ (2026-12-29 19:49:11 UTC)</footer>
+  </div>
+  <script>
+    let t50Mode = 'ALL';
+    function filterT50(mode, btn) {
+      t50Mode = mode;
+      document.querySelectorAll('.fbtn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      applyT50();
+    }
+    function applyT50() {
+      const q = (document.getElementById('t50Search').value || '').trim().toLowerCase();
+      document.querySelectorAll('.t50-row').forEach(tr => {
+        const sym = tr.getAttribute('data-sym') || '';
+        const ready = tr.getAttribute('data-ready') === '1';
+        const setup = tr.getAttribute('data-setup') || '';
+        let ok = !q || sym.includes(q);
+        if (ok && t50Mode === 'READY') ok = ready;
+        else if (ok && t50Mode === 'KIRILIM') ok = setup.includes('KIRILIM') && !setup.includes('ALARM');
+        else if (ok && t50Mode === 'ALARM') ok = setup.includes('ALARM');
+        tr.style.display = ok ? '' : 'none';
+      });
+    }
+  </script>
+</body>
+</html>
