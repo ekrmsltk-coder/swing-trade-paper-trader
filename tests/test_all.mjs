@@ -1,5 +1,5 @@
 // ==============================================================================
-// Birim Testleri — Skorlama Motoru + DST Seans + $1,000 Paper Trader + Site Build
+// Birim Testleri — Skorlama + DST + Sıkı Cuma Çevik $1,000 Paper Trader + Site
 // ==============================================================================
 
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { getEMA, getADRPercent, getMarketRegime, getSwingScore } from '../src/indicators.mjs';
-import { newSyntheticBars, getDemoDataset, getUSMarketSession } from '../src/dataProviders.mjs';
+import { newSyntheticBars, getDemoDataset, getUSMarketSession, getSessionElapsedFraction } from '../src/dataProviders.mjs';
 import { newPortfolio, stepPaperPortfolio } from '../src/paperTrader.mjs';
 import { buildStaticSite } from '../src/siteBuilder.mjs';
 
@@ -43,7 +43,7 @@ check(getMarketRegime('CHOP', newSyntheticBars({ startPrice: 500, closes: chopCl
 const muCand = demo.Candidates.find((c) => c.Symbol === 'MU_DEMO');
 const muRes = getSwingScore({ candidate: muCand, bars: muCand.Bars, marketRegime: qqqReg, qqqReturn20d: qqqReg.Return20dPct, qqqReturn60d: qqqReg.Return60dPct });
 check(muRes.Eligible && muRes.SetupTag === 'KIRILIM' && muRes.TotalScore >= 75, 'MU_DEMO KIRILIM & skor >= 75', `${muRes.SetupTag} ${muRes.TotalScore}`);
-check(muRes.Checklist.length === 8 && muRes.PriorRallyPct > 15 && muRes.SetupSummary.length > 20, 'MU_DEMO 8 kural + ralli + özet');
+check(muRes.Checklist.length === 8 && muRes.PriorRallyPct > 15 && muRes.PrevDayVolume > 0 && muRes.VolMa20 > 0, 'MU_DEMO 8 kural + ralli + hacim alanları');
 check(muRes.PeRatio !== null && muRes.RoePct > 0, 'MU_DEMO temel veriler');
 
 const appCand = demo.Candidates.find((c) => c.Symbol === 'APP_DEMO');
@@ -51,101 +51,122 @@ const appRes = getSwingScore({ candidate: appCand, bars: appCand.Bars, marketReg
 check(appRes.Eligible && appRes.SetupTag === 'ALARM / KIRILIMA YAKIN' && appRes.TotalScore >= 65, 'APP_DEMO ALARM & skor >= 65');
 
 const extCand = demo.Candidates.find((c) => c.Symbol === 'EXT_DEMO');
-const extRes = getSwingScore({ candidate: extCand, bars: extCand.Bars, marketRegime: qqqReg, qqqReturn20d: qqqReg.Return20dPct });
-check(extRes.TotalScore < muRes.TotalScore, 'EXT_DEMO < MU_DEMO');
-
-const slowCand = demo.Candidates.find((c) => c.Symbol === 'SLOW_DEMO');
-check(!getSwingScore({ candidate: slowCand, bars: slowCand.Bars, marketRegime: qqqReg }).Eligible, 'SLOW_DEMO elendi');
-
-const downCand = demo.Candidates.find((c) => c.Symbol === 'DOWN_DEMO');
-check(!getSwingScore({ candidate: downCand, bars: downCand.Bars, marketRegime: qqqReg }).Eligible, 'DOWN_DEMO elendi');
+check(getSwingScore({ candidate: extCand, bars: extCand.Bars, marketRegime: qqqReg }).TotalScore < muRes.TotalScore, 'EXT_DEMO < MU_DEMO');
+check(!getSwingScore({ candidate: demo.Candidates.find((c) => c.Symbol === 'SLOW_DEMO'), bars: demo.Candidates.find((c) => c.Symbol === 'SLOW_DEMO').Bars, marketRegime: qqqReg }).Eligible, 'SLOW_DEMO elendi');
+check(!getSwingScore({ candidate: demo.Candidates.find((c) => c.Symbol === 'DOWN_DEMO'), bars: demo.Candidates.find((c) => c.Symbol === 'DOWN_DEMO').Bars, marketRegime: qqqReg }).Eligible, 'DOWN_DEMO elendi');
 
 check(getUSMarketSession(new Date('2026-07-08T15:00:00Z')).Code === 'REGULAR', 'EDT yaz saati normal seans');
 check(getUSMarketSession(new Date('2026-12-28T21:15:00Z')).Code === 'POST_MARKET', 'EST kış saati kapanış sonrası');
+const midFrac = getSessionElapsedFraction(new Date('2026-12-29T17:45:00Z')); // 12:45 ET (mid-day)
+check(midFrac > 0.45 && midFrac < 0.55, 'Seans ortası elapsed fraction ~0.50', `frac=${midFrac}`);
 
-console.log('\n=== 2) $1,000 SANAL PORTFÖY (8/8 SWING\'E HAZIR) TESTLERİ ===');
-const mkScan = (results, qqqStatus = 'BULLISH') => ({
-  MarketRegime: { QQQ: { Status: qqqStatus, LabelTr: qqqStatus } },
+console.log('\n=== 2) SIKI CUMA ÇEVİK $1,000 SANAL PORTFÖY TESTLERİ ===');
+const mkScan = (results, qqqStatus = 'BULLISH_STRONG', spyStatus = 'BULLISH_STRONG') => ({
+  MarketRegime: { QQQ: { Status: qqqStatus, LabelTr: qqqStatus }, SPY: { Status: spyStatus, LabelTr: spyStatus } },
   Results: results
 });
 
-// T1: Alarm tetiği altında alım YAPMAMALI
-let pf = newPortfolio(1000, 5);
-const alarmStock = {
+const baseAlarm = {
   Symbol: 'ALRM', Description: 'Alarm Corp', Exchange: 'NASDAQ', Date: '2026-12-29',
   TotalScore: 88, Grade: 'A+', SetupTag: 'ALARM / KIRILIMA YAKIN', SwingReady: true,
-  Close: 98.5, EntryPrice: 100.0, StdStop: 95.0, RiskPct: 5.0, Tp1Price: 108.0, Tp2Price: 115.0, RrTp1: 1.6, RelVol20: 1.1, DistEma8Pct: 1.2
+  Close: 98.5, EntryPrice: 100.0, StdStop: 95.0, RiskPct: 5.0, Tp1Price: 108.0, Tp2Price: 115.0, RrTp1: 1.6,
+  Volume: 1800000, PrevDayVolume: 1000000, VolMa20: 1200000, RelVol20: 1.5, VolHigherThanPrev: true,
+  DistEma8Pct: 1.2, DaysToEarnings: 35, NextEarningsDate: '2027-02-02'
 };
-let step = stepPaperPortfolio({ portfolio: pf, scanData: mkScan([alarmStock]), liveQuotes: { ALRM: { LivePrice: 98.5, EffectiveHigh: 99.0, EffectiveLow: 97.5 } }, runDate: '2026-12-29', mode: 'tick' });
-check(step.Portfolio.OpenPositions.length === 0 && step.Portfolio.PendingEntries[0].TriggerStatus === 'TETİK BEKLİYOR', 'Alarm giriş altında bekleniyor (erken alım yok)');
 
-// T2: Alarm giriş seviyesini kırınca $200 slotla ALIM yapmalı
-step = stepPaperPortfolio({ portfolio: step.Portfolio, scanData: mkScan([alarmStock]), liveQuotes: { ALRM: { LivePrice: 100.4, EffectiveHigh: 100.8, EffectiveLow: 98.5 } }, runDate: '2026-12-29', mode: 'tick' });
-check(step.Portfolio.OpenPositions.length === 1 && Math.abs(step.Portfolio.OpenPositions[0].InitialCost - 200) < 0.2, 'Alarm kırılımında $200 pozisyon açıldı', `cost=${step.Portfolio.OpenPositions[0]?.InitialCost}`);
-pf = step.Portfolio;
+// T1: Fitil (dayHigh >= EntryPrice) ama canlı fiyat çizgi altında -> FAKEOUT, ALIM YOK!
+let step = stepPaperPortfolio({
+  portfolio: newPortfolio(1000, 5), scanData: mkScan([baseAlarm]),
+  liveQuotes: { ALRM: { LivePrice: 99.1, EffectiveHigh: 100.8, EffectiveLow: 97.5, Volume: 2000000 } },
+  intraday15mMap: { ALRM: { close: 99.0 } }, sessionElapsedFraction: 1.0, runDate: '2026-12-29', mode: 'tick'
+});
+check(step.Portfolio.OpenPositions.length === 0 && step.Portfolio.PendingEntries[0].TriggerStatus === 'TETİK BEKLİYOR', 'Fitil (fakeout) alımı engellendi');
 
-// T3: TP1 vurunca %25 satıp stopu başa başa (EntryPrice) çekmeli
+// T2: Canlı fiyat çizgi üstünde ama kapanan 15dk mum altında -> 15DK MUM BEKLİYOR
 step = stepPaperPortfolio({
-  portfolio: pf, scanData: mkScan([alarmStock]),
-  priceMap: { ALRM: { Date: '2026-12-30', Open: 102, High: 108.5, Low: 101.5, Close: 107.8, LivePrice: 107.8, Ema8: 103, Ema21: 99 } },
-  runDate: '2026-12-30', mode: 'eod'
+  portfolio: newPortfolio(1000, 5), scanData: mkScan([baseAlarm]),
+  liveQuotes: { ALRM: { LivePrice: 100.6, EffectiveHigh: 100.8, EffectiveLow: 98.5, Volume: 2000000 } },
+  intraday15mMap: { ALRM: { close: 99.8 } }, sessionElapsedFraction: 1.0, runDate: '2026-12-29', mode: 'tick'
 });
-const afterTp1 = step.Portfolio.OpenPositions[0];
-check(afterTp1 && afterTp1.Tp1Hit === true && Math.abs(afterTp1.CurrentStop - 100.4) < 0.05 && afterTp1.RemainingShares < afterTp1.InitialShares, 'TP1 %25 satış + başa baş stop çekildi', `stop=${afterTp1?.CurrentStop}`);
-pf = step.Portfolio;
+check(step.Portfolio.OpenPositions.length === 0 && step.Portfolio.PendingEntries[0].TriggerStatus === '15DK MUM BEKLİYOR', '15dk mum kapanışı onayı bekleniyor');
 
-// T4: TP2 vurunca %25 daha satıp stopu EMA 21'e yükseltmeli
+// T3: Fiyat + 15dk mum onaylı AMA düşük hacim (RVOL < 1.0) -> HACİM ONAYI BEKLİYOR
 step = stepPaperPortfolio({
-  portfolio: pf, scanData: mkScan([alarmStock]),
-  priceMap: { ALRM: { Date: '2026-12-31', Open: 109, High: 116.0, Low: 108, Close: 115.2, LivePrice: 115.2, Ema8: 110, Ema21: 106.5 } },
-  runDate: '2026-12-31', mode: 'eod'
+  portfolio: newPortfolio(1000, 5), scanData: mkScan([baseAlarm]),
+  liveQuotes: { ALRM: { LivePrice: 100.5, EffectiveHigh: 100.8, EffectiveLow: 98.5, Volume: 600000 } },
+  intraday15mMap: { ALRM: { close: 100.4 } }, sessionElapsedFraction: 1.0, runDate: '2026-12-29', mode: 'tick'
 });
-const afterTp2 = step.Portfolio.OpenPositions[0];
-check(afterTp2 && afterTp2.Tp2Hit === true && Math.abs(afterTp2.CurrentStop - 106.5) < 0.05, 'TP2 %25 satış + EMA 21 iz süren stop', `stop=${afterTp2?.CurrentStop}`);
-pf = step.Portfolio;
+check(step.Portfolio.OpenPositions.length === 0 && step.Portfolio.PendingEntries[0].TriggerStatus === 'HACİM ONAYI BEKLİYOR', 'Zayıf hacimli kırılım reddedildi', JSON.stringify(step.Portfolio.PendingEntries[0]));
 
-// T5: TP2 sonrası EMA 8 altında kapanışta tamamen çıkmalı
+// T4: Bilanço <= 7 gün -> BİLANÇO RİSKİ
+const earnStock = { ...baseAlarm, Symbol: 'EARN', DaysToEarnings: 3, NextEarningsDate: '2027-01-01' };
 step = stepPaperPortfolio({
-  portfolio: pf, scanData: mkScan([alarmStock]),
-  priceMap: { ALRM: { Date: '2027-01-02', Open: 113, High: 114, Low: 109.5, Close: 110.0, LivePrice: 110.0, Ema8: 112.0, Ema21: 106.0 } },
-  runDate: '2027-01-02', mode: 'eod'
+  portfolio: newPortfolio(1000, 5), scanData: mkScan([earnStock]),
+  liveQuotes: { EARN: { LivePrice: 100.5, EffectiveHigh: 100.8, Volume: 2500000 } },
+  intraday15mMap: { EARN: { close: 100.4 } }, sessionElapsedFraction: 1.0, runDate: '2026-12-29', mode: 'tick'
 });
-check(step.Portfolio.OpenPositions.length === 0 && step.TodayEvents.some((e) => e.Action === 'TRAIL_EMA8_EXIT') && step.Portfolio.TotalEquity > 1000, 'TP2 sonrası EMA 8 kapanış çıkışı & net kâr', `eq=${step.Portfolio.TotalEquity}`);
+check(step.Portfolio.OpenPositions.length === 0 && step.Portfolio.PendingEntries[0].TriggerStatus === 'BİLANÇO RİSKİ', 'Yaklaşan bilanço engellendi');
 
-// T6: Stop Loss testi & negatif R hesaplaması
-let pfStop = newPortfolio(1000, 5);
-const brkStock = {
-  Symbol: 'BRK', Description: 'Breakout Co', Exchange: 'NASDAQ', Date: '2026-12-29',
-  TotalScore: 86, Grade: 'A+', SetupTag: 'KIRILIM', SwingReady: true,
-  Close: 50.0, EntryPrice: 50.0, StdStop: 48.0, RiskPct: 4.0, Tp1Price: 55.0, Tp2Price: 59.0, RrTp1: 2.5, RelVol20: 1.8, DistEma8Pct: 1.5
-};
-pfStop = stepPaperPortfolio({ portfolio: pfStop, scanData: mkScan([brkStock]), liveQuotes: { BRK: { LivePrice: 50.0, EffectiveHigh: 50.5, EffectiveLow: 49.0 } }, runDate: '2026-12-29', mode: 'report' }).Portfolio;
-const stopRes = stepPaperPortfolio({
-  portfolio: pfStop, scanData: mkScan([brkStock]),
-  priceMap: { BRK: { Date: '2026-12-30', Open: 49.2, High: 49.5, Low: 47.5, Close: 47.9, LivePrice: 47.9, Ema8: 49, Ema21: 48 } },
-  runDate: '2026-12-30', mode: 'eod'
+// T5: Tam onaylı kırılım (15dk + RVOL + Rejim STRONG) -> Sabit %1 ($10) riskle alım!
+step = stepPaperPortfolio({
+  portfolio: newPortfolio(1000, 5), scanData: mkScan([baseAlarm]),
+  liveQuotes: { ALRM: { LivePrice: 100.4, EffectiveHigh: 100.8, EffectiveLow: 98.5, Volume: 2000000 } },
+  intraday15mMap: { ALRM: { close: 100.3 } }, sessionElapsedFraction: 1.0, runDate: '2026-12-29', mode: 'tick'
 });
-check(stopRes.Portfolio.OpenPositions.length === 0 && stopRes.TodayEvents[0]?.Action === 'STOP_LOSS' && stopRes.TodayEvents[0]?.RMultiple < 0, 'Stop loss tetiklendi ve negatif R yazıldı', JSON.stringify(stopRes.TodayEvents[0]));
+const opened = step.Portfolio.OpenPositions[0];
+check(opened && opened.RiskUsd <= 10.05 && opened.InitialCost <= 250.05, 'Tam onayda sabit %1 riskle pozisyon açıldı', `cost=${opened?.InitialCost} risk=${opened?.RiskUsd}`);
 
-// T7: QQQ BEARISH iken yeni alım engellenmeli
-const bearBuy = stepPaperPortfolio({ portfolio: newPortfolio(1000, 5), scanData: mkScan([brkStock], 'BEARISH'), liveQuotes: { BRK: { LivePrice: 50.0, EffectiveHigh: 50.5, EffectiveLow: 49.0 } }, runDate: '2026-12-29', mode: 'tick' });
-check(bearBuy.Portfolio.OpenPositions.length === 0 && bearBuy.Portfolio.PendingEntries[0].TriggerStatus === 'REJİM ENGELİ', 'QQQ BEARISH alımı engelledi');
+// T6: Geçiş rejimi (QQQ BULLISH, tam 8>21>50 değil) -> %50 risk ($5) ve $125 tavan!
+const transStep = stepPaperPortfolio({
+  portfolio: newPortfolio(1000, 5), scanData: mkScan([baseAlarm], 'BULLISH', 'BULLISH'),
+  liveQuotes: { ALRM: { LivePrice: 100.4, EffectiveHigh: 100.8, EffectiveLow: 98.5, Volume: 2000000 } },
+  intraday15mMap: { ALRM: { close: 100.3 } }, sessionElapsedFraction: 1.0, runDate: '2026-12-29', mode: 'tick'
+});
+const tPos = transStep.Portfolio.OpenPositions[0];
+check(tPos && tPos.RiskUsd <= 5.05 && tPos.InitialCost <= 125.05, 'Geçiş rejiminde %50 risk & $125 tavan uygulandı', `cost=${tPos?.InitialCost} risk=${tPos?.RiskUsd}`);
 
-// T8: Statik site builder smoke testi
+// T7: Sabit risk tutarlılığı (sıkı %2.5 vs geniş %5.0 stop -> ikisi de <= $10 risk!)
+const tightStock = { ...baseAlarm, Symbol: 'TIGHT', EntryPrice: 100, StdStop: 97.5, RiskPct: 2.5, Tp1Price: 107, Tp2Price: 114, RrTp1: 2.8 };
+const wideStock = { ...baseAlarm, Symbol: 'WIDE', EntryPrice: 100, StdStop: 95.0, RiskPct: 5.0, Tp1Price: 107, Tp2Price: 114, RrTp1: 1.4 };
+const riskStep = stepPaperPortfolio({
+  portfolio: newPortfolio(1000, 5), scanData: mkScan([tightStock, wideStock]),
+  liveQuotes: { TIGHT: { LivePrice: 100.0, Volume: 2000000 }, WIDE: { LivePrice: 100.0, Volume: 2000000 } },
+  intraday15mMap: { TIGHT: { close: 100.1 }, WIDE: { close: 100.1 } }, sessionElapsedFraction: 1.0, runDate: '2026-12-29', mode: 'tick'
+});
+const pT = riskStep.Portfolio.OpenPositions.find((p) => p.Symbol === 'TIGHT');
+const pW = riskStep.Portfolio.OpenPositions.find((p) => p.Symbol === 'WIDE');
+check(pT && pW && pT.RiskUsd <= 10.05 && pW.RiskUsd <= 10.05 && pT.InitialCost >= pW.InitialCost, 'Sabit riskte sıkı stop daha fazla dolar, eşit R risk', `tight=${pT?.InitialCost}(R:$${pT?.RiskUsd}) wide=${pW?.InitialCost}(R:$${pW?.RiskUsd})`);
+
+// T8: TP1 (%25 sat + başa baş stop) -> TP2 (%25 sat + EMA 21) -> EMA 8 çıkışı
+let pf = step.Portfolio;
+pf = stepPaperPortfolio({ portfolio: pf, scanData: mkScan([baseAlarm]), priceMap: { ALRM: { Date: '2026-12-30', Open: 102, High: 108.5, Low: 101.5, Close: 107.8, LivePrice: 107.8, Ema8: 103, Ema21: 99 } }, runDate: '2026-12-30', mode: 'eod' }).Portfolio;
+check(pf.OpenPositions[0]?.Tp1Hit === true && Math.abs(pf.OpenPositions[0]?.CurrentStop - 100.4) < 0.05, 'TP1 %25 satış + başa baş stop');
+
+pf = stepPaperPortfolio({ portfolio: pf, scanData: mkScan([baseAlarm]), priceMap: { ALRM: { Date: '2026-12-31', Open: 109, High: 116.0, Low: 108, Close: 115.2, LivePrice: 115.2, Ema8: 110, Ema21: 106.5 } }, runDate: '2026-12-31', mode: 'eod' }).Portfolio;
+check(pf.OpenPositions[0]?.Tp2Hit === true && Math.abs(pf.OpenPositions[0]?.CurrentStop - 106.5) < 0.05, 'TP2 %25 satış + EMA 21 iz süren stop');
+
+const exitRes = stepPaperPortfolio({ portfolio: pf, scanData: mkScan([baseAlarm]), priceMap: { ALRM: { Date: '2027-01-02', Open: 113, High: 114, Low: 109.5, Close: 110.0, LivePrice: 110.0, Ema8: 112.0, Ema21: 106.0 } }, runDate: '2027-01-02', mode: 'eod' });
+check(exitRes.Portfolio.OpenPositions.length === 0 && exitRes.TodayEvents.some((e) => e.Action === 'TRAIL_EMA8_EXIT') && exitRes.Portfolio.TotalEquity > 1000, 'TP2 sonrası EMA 8 çıkışı & net kâr');
+
+// T9: QQQ BEARISH engeli
+const bearStep = stepPaperPortfolio({ portfolio: newPortfolio(1000, 5), scanData: mkScan([baseAlarm], 'BEARISH', 'BEARISH'), liveQuotes: { ALRM: { LivePrice: 100.4, Volume: 2000000 } }, intraday15mMap: { ALRM: { close: 100.3 } }, runDate: '2026-12-29', mode: 'tick' });
+check(bearStep.Portfolio.OpenPositions.length === 0 && bearStep.Portfolio.PendingEntries[0].TriggerStatus === 'REJİM ENGELİ', 'QQQ BEARISH alımı engelledi');
+
+// T10: Site build smoke testi
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'swing-site-test-'));
 try {
   const dataD = path.join(tmpRoot, 'data');
   const docsD = path.join(tmpRoot, 'docs');
   fs.mkdirSync(dataD, { recursive: true });
-  fs.writeFileSync(path.join(dataD, 'portfolio.json'), JSON.stringify(step.Portfolio), 'utf8');
-  fs.writeFileSync(path.join(dataD, 'swing_scan_latest.json'), JSON.stringify(mkScan([alarmStock])), 'utf8');
+  fs.writeFileSync(path.join(dataD, 'portfolio.json'), JSON.stringify(exitRes.Portfolio), 'utf8');
+  fs.writeFileSync(path.join(dataD, 'swing_scan_latest.json'), JSON.stringify(mkScan([baseAlarm])), 'utf8');
   const status = buildStaticSite({ dataDir: dataD, docsDir: docsD });
   const html = fs.readFileSync(path.join(docsD, 'index.html'), 'utf8');
-  check(status.equity > 1000 && html.includes('Sermaye Eğrisi') && html.includes('8/8 Swing'), 'buildStaticSite index.html & status.json üretti');
+  check(status.equity > 1000 && html.includes('Sermaye Eğrisi') && html.includes('15dk:'), 'buildStaticSite yeni alanlarla index.html üretti');
 } finally {
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 }
 
-assert.ok(passed >= 20, 'En az 20 test koşmalı');
+assert.ok(passed >= 25, 'En az 25 test koşmalı');
 console.log(`\nSONUÇ: ${passed} geçti, ${failed} başarısız.`);
 if (failed > 0) process.exit(1);

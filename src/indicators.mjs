@@ -684,6 +684,8 @@ export function getSwingScore({
     Close: round(close0, 2),
     DailyChangePct: round(dailyChangePct, 2),
     Volume: Math.round(vol0),
+    PrevDayVolume: Math.round(volumes[prev]),
+    VolMa20: pb.VolMa20,
     AvgVol10: Math.round(avgVol10),
     AvgDollarVol10: Math.round(avgDollarVol10),
     RelVol20: pb.RelVol20,
@@ -741,6 +743,8 @@ export function getSwingScore({
     PerfWeek: optNum(candidate.PerfWeek),
     PerfMonth: optNum(candidate.PerfMonth),
     Perf3Month: optNum(candidate.Perf3Month),
+    NextEarningsDate: candidate.NextEarningsDate ? String(candidate.NextEarningsDate) : '',
+    DaysToEarnings: candidate.DaysToEarnings !== null && candidate.DaysToEarnings !== undefined ? Number(candidate.DaysToEarnings) : null,
     TradingViewUrl: `https://www.tradingview.com/chart/?symbol=${exchange}:${candidate.Symbol}`
   };
 }

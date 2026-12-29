@@ -357,12 +357,12 @@ export function exportPortfolioDailyPdfReport({ pdfPath, portfolio, qqqRegime, s
   const pendingRows = (portfolio.PendingEntries || []).length > 0
     ? portfolio.PendingEntries.map((pe) => {
       const bCls = pe.TriggerStatus === 'POZİSYON AÇILDI' || pe.TriggerStatus === 'POZİSYON AÇIK'
-        ? 'st-open' : (pe.TriggerStatus === 'TETİK BEKLİYOR' ? 'st-wait' : 'st-skip');
+        ? 'st-open' : (pe.TriggerStatus === 'TETİK BEKLİYOR' || pe.TriggerStatus === '15DK MUM BEKLİYOR' || pe.TriggerStatus === 'HACİM ONAYI BEKLİYOR' ? 'st-wait' : 'st-skip');
       return `<tr>
         <td><b>${esc(pe.Symbol)}</b></td><td>${pe.TotalScore} ${esc(pe.Grade)} · ${esc(pe.SetupTag)}</td>
         <td><span class="st ${bCls}">${esc(pe.TriggerStatus)}</span></td>
-        <td class="num">$${fmtNum(pe.CurrentPrice, 2)}</td>
-        <td class="num"><b>$${fmtNum(pe.EntryPrice, 2)}</b> (${fmtNum(pe.DistToEntryPct, 1, '%', true)})</td>
+        <td class="num">$${fmtNum(pe.CurrentPrice, 2)}<div class="sub">15dk: ${pe.Closed15m ? '$' + fmtNum(pe.Closed15m, 2) : '—'}</div></td>
+        <td class="num"><b>$${fmtNum(pe.EntryPrice, 2)}</b> (${fmtNum(pe.DistToEntryPct, 1, '%', true)})<div class="sub">RVOL: ${fmtNum(pe.ProjRvol20, 2)}x</div></td>
         <td class="num">$${fmtNum(pe.StdStop, 2)} (-${fmtNum(pe.RiskPct, 1)}%)</td>
         <td class="num">$${fmtNum(pe.Tp1Price, 2)} / $${fmtNum(pe.Tp2Price, 2)}</td>
         <td class="num"><b>${fmtNum(pe.RrTp1, 2)}R</b></td>
@@ -436,7 +436,7 @@ export function exportPortfolioDailyPdfReport({ pdfPath, portfolio, qqqRegime, s
     <table><thead><tr>
       <th>Tarih</th><th>Hisse</th><th>İşlem</th><th class="num">Adet</th><th class="num">Fiyat</th><th class="num">K/Z (R)</th><th>Açıklama</th>
     </tr></thead><tbody>${tradeRows}</tbody></table>
-    <div class="rules"><b>Uygulanan Risk Yönetimi Kuralları:</b> Yalnızca 8/8 kuralı geçen hisseler değerlendirilir. Giriş tetiği aşılmadan veya fiyat %3.5+ uzamışsa alım yapılmaz. Risk ≤ %10 ve R:R ≥ 1.0 zorunludur. TP1'de %25 kâr alınır ve stop başa başa (giriş fiyatına) çekilir; TP2'de %25 daha satılıp stop EMA 21'e yükseltilir. Gün sonunda TP2 öncesi EMA 21, TP2 sonrası EMA 8 altında kapanışta çıkılır.</div>
+    <div class="rules"><b>Uygulanan Cuma Çevik Swing Trade Kuralları (Harfi Harfine):</b> Yalnızca 8/8 kuralı geçen ve bilançosu &gt;7 gün uzakta olan hisseler adaydır. Alım için fiyat giriş tetiğini kırmalı, <b>son kapanan 15dk mum</b> çizgi üstünde olmalı, +%3'ten fazla uzamamalı ve <b>seans saatine göre tahmini RVOL ≥ 1.0x &amp; tahmini hacim &gt; dün</b> olmalıdır. Sabit risk boyutlandırma uygulanır (tam <code>EMA8&gt;21&gt;50</code> yükselişte %1.0 risk, geçiş/yatay rejimde %0.5 risk &amp; maks 2-3 pozisyon; <code>BEARISH</code>'te alım yok). TP1'de %25 satılıp stop başa başa çekilir; TP2'de %25 daha satılıp stop EMA 21'e yükseltilir; gün sonunda TP2 öncesi EMA 21, TP2 sonrası EMA 8 altında kapanışta çıkılır.</div>
     <div class="foot">Sanal işlem laboratuvarıdır; gerçek yatırım tavsiyesi değildir.</div>
   </body></html>`;
 

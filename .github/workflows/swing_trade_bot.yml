@@ -10,6 +10,7 @@ on:
         type: choice
         options:
           - premarket_and_report
+          - reset_and_run
           - premarket
           - tick
           - eod

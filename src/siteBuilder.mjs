@@ -132,12 +132,12 @@ export function buildStaticSite({ dataDir, docsDir }) {
   const pendingRows = (pf.PendingEntries || []).length > 0
     ? pf.PendingEntries.map((pe) => {
       const s = String(pe.TriggerStatus || '');
-      const stCls = (s === 'POZİSYON AÇILDI' || s === 'POZİSYON AÇIK') ? 'st-open' : (s === 'TETİK BEKLİYOR' ? 'st-wait' : 'st-skip');
+      const stCls = (s === 'POZİSYON AÇILDI' || s === 'POZİSYON AÇIK') ? 'st-open' : (s === 'TETİK BEKLİYOR' || s === '15DK MUM BEKLİYOR' || s === 'HACİM ONAYI BEKLİYOR' ? 'st-wait' : 'st-skip');
       return `<tr>
-        <td><a class="sym-link" href="${esc(pe.TradingViewUrl)}" target="_blank" rel="noopener"><strong>${esc(pe.Symbol)}</strong> ↗</a><div class="sub">${esc(pe.Description)}</div></td>
-        <td><strong>${pe.TotalScore}</strong> ${esc(pe.Grade)} &bull; ${esc(pe.SetupTag)}</td>
+        <td><a class="sym-link" href="${esc(pe.TradingViewUrl)}" target="_blank" rel="noopener"><strong>${esc(pe.Symbol)}</strong> ↗</a><div class="sub">${esc(pe.Description)}${pe.NextEarningsDate ? ` · Bilanço: ${esc(pe.NextEarningsDate)}` : ''}</div></td>
+        <td><strong>${pe.TotalScore}</strong> ${esc(pe.Grade)} &bull; ${esc(pe.SetupTag)}<div class="sub">Tahm. RVOL: ${fmtNum(pe.ProjRvol20, 2)}x</div></td>
         <td><span class="badge ${stCls}">${esc(s)}</span></td>
-        <td>$${fmtNum(pe.CurrentPrice, 2)}</td>
+        <td>$${fmtNum(pe.CurrentPrice, 2)}<div class="sub">15dk: ${pe.Closed15m ? '$' + fmtNum(pe.Closed15m, 2) : '—'}</div></td>
         <td><strong>$${fmtNum(pe.EntryPrice, 2)}</strong><div class="sub">${fmtNum(pe.DistToEntryPct, 2, '%', true)}</div></td>
         <td>$${fmtNum(pe.StdStop, 2)}<div class="sub">-${fmtNum(pe.RiskPct, 1)}%</div></td>
         <td>$${fmtNum(pe.Tp1Price, 2)} / $${fmtNum(pe.Tp2Price, 2)}</td>

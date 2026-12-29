@@ -9,8 +9,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   getEasternParts,
+  getSessionElapsedFraction,
   getTradingViewCandidates,
   getYahooDailyCandles,
+  getYahoo15mConfirmedClose,
   getLiveQuotesBatch,
   getDemoDataset
 } from './dataProviders.mjs';
@@ -213,17 +215,26 @@ async function evaluatePortfolioStep({ portfolio, scanData, mode, isDemo = false
 
   let liveQuotes = {};
   let liveSession = null;
+  let intraday15mMap = {};
+  let sessionElapsedFraction = 1.0;
   if (!isDemo && querySyms.length > 0) {
+    sessionElapsedFraction = getSessionElapsedFraction(new Date());
     const batch = await getLiveQuotesBatch(querySyms, exchangeMap);
     liveQuotes = batch.Quotes || {};
     liveSession = batch.Session || null;
+    if (readySyms.length > 0) {
+      await runPool(readySyms.slice(0, 20), 4, async (sym) => {
+        const b15 = await getYahoo15mConfirmedClose(sym);
+        if (b15) intraday15mMap[sym] = b15;
+      });
+    }
   }
 
   const priceMap = await buildPriceMapForOpen(portfolio.OpenPositions || [], liveQuotes, isDemo);
   const runDate = getEasternParts(new Date()).dateStr;
 
   const stepRes = stepPaperPortfolio({
-    portfolio, scanData, priceMap, liveQuotes, liveSession, runDate, mode
+    portfolio, scanData, priceMap, liveQuotes, intraday15mMap, sessionElapsedFraction, liveSession, runDate, mode
   });
   writeJson(portfolioPath, stepRes.Portfolio);
   return stepRes;
@@ -356,9 +367,12 @@ async function main() {
       pdfs: { top50: pdfs.top50Pdf.sizeBytes, portfolio: pdfs.portfolioPdf.sizeBytes },
       site
     };
-  } else if (cmd === 'premarket_and_report') {
+  } else if (cmd === 'premarket_and_report' || cmd === 'reset_and_run') {
+    if (cmd === 'reset_and_run') {
+      portfolio = newPortfolio(1000.0, 5);
+    }
     const scanRes = await runFullScan({ config, isDemo: false, checkHoliday: false });
-    const stepRes = await evaluatePortfolioStep({ portfolio, scanData: scanRes.scanData, mode: 'premarket_and_report' });
+    const stepRes = await evaluatePortfolioStep({ portfolio, scanData: scanRes.scanData, mode: cmd });
     const pdfs = generateBothPdfs({ scanData: scanRes.scanData, portfolio: stepRes.Portfolio });
     if (!pdfs.top50Pdf.success || !pdfs.portfolioPdf.success) {
       console.error('[HATA] PDF üretimi başarısız:', pdfs);
@@ -366,7 +380,7 @@ async function main() {
     }
     const site = buildStaticSite({ dataDir, docsDir });
     output = {
-      status: 'premarket_and_report_ok',
+      status: `${cmd}_ok`,
       tvTotal: scanRes.scanData.TvTotalCount,
       analyzed: scanRes.scanData.AnalyzedCount,
       eligible: scanRes.scanData.EligibleCount,

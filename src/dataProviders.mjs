@@ -62,6 +62,51 @@ export function getUSMarketSession(date = new Date()) {
   return { Code: 'CLOSED', ShortTag: 'KAPALI', LabelTr: 'Piyasa Kapalı (Gece)', EasternTime: et.display };
 }
 
+export function getSessionElapsedFraction(date = new Date()) {
+  const et = getEasternParts(date);
+  if (et.weekday === 'Sat' || et.weekday === 'Sun' || et.mins < 570 || et.mins >= 960) {
+    return 1.0;
+  }
+  return Math.max(0.08, Math.min(1.0, (et.mins - 570) / 390));
+}
+
+export async function getYahoo15mConfirmedClose(symbol) {
+  const normSym = String(symbol).trim().toUpperCase().replace(/\./g, '-');
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(normSym)}?range=2d&interval=15m&includePrePost=false`;
+  try {
+    const resp = await fetchWithTimeout(
+      url,
+      { method: 'GET', headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' } },
+      10000
+    );
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const res = json?.chart?.result?.[0];
+    const ts = res?.timestamp;
+    const q = res?.indicators?.quote?.[0];
+    if (!Array.isArray(ts) || !q || ts.length === 0) return null;
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (let i = ts.length - 1; i >= 0; i--) {
+      const barTs = Number(ts[i]);
+      const c = q.close?.[i];
+      if (c == null || Number(c) <= 0) continue;
+      // Sadece tamamen kapanmış 15dk mum (bar başlangıcı + 900sn <= şimdi)
+      if (barTs + 900 <= nowSec) {
+        return {
+          close: round(Number(c), 4),
+          high: round(Number(q.high?.[i] ?? c), 4),
+          low: round(Number(q.low?.[i] ?? c), 4),
+          volume: Math.round(Number(q.volume?.[i] ?? 0)),
+          barTimeUtc: new Date(barTs * 1000).toISOString()
+        };
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getTradingViewCandidates(config, topN = 100, includeRedDays = false) {
   const minPrice = Number(config.screener.minPrice);
   const minChange = Number(config.screener.minDailyChangePct);
@@ -97,7 +142,7 @@ export async function getTradingViewCandidates(config, topN = 100, includeRedDay
       'industry', 'price_earnings_ttm', 'earnings_per_share_diluted_ttm',
       'earnings_per_share_diluted_yoy_growth_ttm', 'total_revenue_yoy_growth_ttm',
       'return_on_equity', 'price_book_fq', 'debt_to_equity', 'price_sales_ratio',
-      'Perf.W', 'Perf.1M', 'Perf.3M'
+      'Perf.W', 'Perf.1M', 'Perf.3M', 'earnings_release_next_date'
     ],
     sort: { sortBy: 'volume', sortOrder: 'desc' },
     range: [0, topN]
@@ -159,7 +204,10 @@ export async function getTradingViewCandidates(config, topN = 100, includeRedDay
         PriceToSales: numOrNull(d[26]),
         PerfWeek: numOrNull(d[27]),
         PerfMonth: numOrNull(d[28]),
-        Perf3Month: numOrNull(d[29])
+        Perf3Month: numOrNull(d[29]),
+        NextEarningsTs: numOrNull(d[30]),
+        NextEarningsDate: numOrNull(d[30]) ? new Date(Number(d[30]) * 1000).toISOString().slice(0, 10) : '',
+        DaysToEarnings: numOrNull(d[30]) ? Math.round((Number(d[30]) * 1000 - Date.now()) / 86400000) : null
       });
     }
     return { Source: 'TradingView Live Screener', TotalCount: totalCount, Candidates: items, Error: null };

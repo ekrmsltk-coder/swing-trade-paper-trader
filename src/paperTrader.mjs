@@ -49,9 +49,11 @@ export function stepPaperPortfolio({
   scanData,
   priceMap = {},
   liveQuotes = {},
+  intraday15mMap = {},
+  sessionElapsedFraction = 1.0,
   liveSession = null,
   runDate = '',
-  mode = 'report' // 'premarket' | 'tick' | 'eod' | 'report' | 'premarket_and_report' | 'demo'
+  mode = 'report' // 'premarket' | 'tick' | 'eod' | 'report' | 'premarket_and_report' | 'reset_and_run' | 'demo'
 }) {
   const today = runDate || new Date().toISOString().slice(0, 10);
   const initialCash = Number(portfolio.InitialCash || 1000);
@@ -97,7 +99,8 @@ export function stepPaperPortfolio({
       MarketValue: Number(orig.MarketValue || 0),
       UnrealizedPnlUsd: Number(orig.UnrealizedPnlUsd || 0),
       UnrealizedPnlPct: Number(orig.UnrealizedPnlPct || 0),
-      CurrentR: Number(orig.CurrentR || 0)
+      CurrentR: Number(orig.CurrentR || 0),
+      RiskUsd: Number(orig.RiskUsd || round(Math.max(0, (Number(orig.EntryPrice || 0) - Number(orig.InitialStop || 0)) * Number(orig.InitialShares || 0)), 2))
     };
 
     const bar = priceMap[pos.Symbol];
@@ -264,7 +267,7 @@ export function stepPaperPortfolio({
     }
 
     // 4) Gün Sonu (EOD / Report) EMA 8 / EMA 21 Kapanış Çıkışı
-    if (!closedFully && !isSameEntryBar && (mode === 'eod' || mode === 'report' || mode === 'premarket_and_report' || mode === 'demo')) {
+    if (!closedFully && !isSameEntryBar && (mode === 'eod' || mode === 'report' || mode === 'premarket_and_report' || mode === 'reset_and_run' || mode === 'demo')) {
       if (pos.Tp2Hit && bEma8 > 0 && bClose < bEma8) {
         const exitPx = round(bClose, 2);
         const proceeds = round(pos.RemainingShares * exitPx, 2);
@@ -326,27 +329,41 @@ export function stepPaperPortfolio({
   }
 
   // ============================================================================
-  // FAZ 2: 8/8 SWING'E HAZIR Listesini Giriş / Stop / TP Kurallarıyla Değerlendir
+  // FAZ 2: 8/8 SWING'E HAZIR Listesini HARFİ HARFİNE Cuma Çevik Kurallarıyla Değerlendir
+  // 1) QQQ + SPY kademeli piyasa rejimi   2) Bilanço (<= 7 gün) koruması
+  // 3) 15dk mum kapanışı onayı (fitil yok) 4) Projected RVOL >= 1.0 & > Dün Hacim
+  // 5) Sabit %1 risk bazlı pozisyon boyutu (maks %25 tavan × rejim katsayısı)
   // ============================================================================
   const qqqStatus = String(scanData?.MarketRegime?.QQQ?.Status || 'UNKNOWN');
+  const spyStatus = String(scanData?.MarketRegime?.SPY?.Status || 'UNKNOWN');
   let allowNewBuys = true;
   let sizeFactor = 1.0;
-  let marketNote = 'QQQ yükseliş trendinde — 8/8 Swing\'e Hazır hisselerde tam pozisyon boyutu (%100 slot) aktif.';
+  let effectiveMaxPositions = maxPositions;
+  let marketNote = 'QQQ tam yükseliş hizasında (EMA8>21>50) — %1.0 sabit risk (maks %25 slot, 5 pozisyon).';
 
   if (qqqStatus === 'BEARISH') {
     allowNewBuys = false;
     sizeFactor = 0.0;
+    effectiveMaxPositions = 0;
     marketNote = 'QQQ düşüş trendinde — nakit korunuyor, yeni long pozisyon açılmaz.';
   } else if (qqqStatus === 'CHOPPY') {
     allowNewBuys = true;
     sizeFactor = 0.5;
-    marketNote = 'QQQ yatay/testere piyasada — yeni pozisyonlar %50 boyutla açılır.';
+    effectiveMaxPositions = Math.min(maxPositions, 2);
+    marketNote = 'QQQ yatay/testere piyasada — %50 risk boyutu (%0.5 risk, maks 2 pozisyon).';
+  } else if (qqqStatus !== 'BULLISH_STRONG' || spyStatus === 'BEARISH') {
+    allowNewBuys = true;
+    sizeFactor = 0.5;
+    effectiveMaxPositions = Math.min(maxPositions, 3);
+    marketNote = 'Geçiş rejimi (QQQ tam EMA8>21>50 değil veya SPY zayıf) — %50 risk boyutu (%0.5 risk, maks 3 pozisyon, nakit tamponu korunur).';
   }
 
   const openSymSet = new Set(surviving.map((p) => p.Symbol));
   const currentOpenVal = surviving.reduce((acc, p) => acc + p.MarketValue, 0);
   const equityForSizing = cash + currentOpenVal;
-  const targetSlotUsd = round((equityForSizing / maxPositions) * sizeFactor, 2);
+  const riskBudgetUsd = round(equityForSizing * 0.01 * sizeFactor, 2);
+  const maxSlotCapUsd = round(equityForSizing * 0.25 * sizeFactor, 2);
+  const elapsedFrac = Math.max(0.08, Math.min(1.0, Number(sessionElapsedFraction || 1.0)));
 
   // Sadece 8/8 SWING'E HAZIR hisseler (puan -> RVOL sırası)
   const readyCandidates = (scanData?.Results || [])
@@ -358,8 +375,8 @@ export function stepPaperPortfolio({
   for (const cand of readyCandidates) {
     const sym = String(cand.Symbol).toUpperCase();
     const lq = liveQuotes[sym];
+    const bar15m = intraday15mMap[sym] || null;
     const livePx = Number(lq?.LivePrice || cand.Close || 0);
-    const dayHigh = Math.max(Number(lq?.EffectiveHigh || livePx), livePx);
     const entryTrigger = round(Number(cand.EntryPrice || cand.Close || 0), 2);
     const stdStop = round(Number(cand.StdStop || 0), 2);
     const riskPct = Number(cand.RiskPct || 0);
@@ -368,6 +385,18 @@ export function stepPaperPortfolio({
     const rrTp1 = Number(cand.RrTp1 || (entryTrigger > stdStop ? (tp1 - entryTrigger) / (entryTrigger - stdStop) : 0));
     const setupTag = String(cand.SetupTag || 'TREND SÜRÜŞÜ');
     const distToEntryPct = entryTrigger > 0 ? round(((livePx - entryTrigger) / entryTrigger) * 100, 2) : 0;
+
+    // Seans saatine göre zaman-düzeltmeli tahmini günlük hacim & RVOL
+    const dayVol = Math.max(Number(lq?.Volume || 0), Number(cand.Volume || 0));
+    const projVol = dayVol / elapsedFrac;
+    const volMa20 = Number(cand.VolMa20 || cand.AvgVol10 || 0);
+    const projRvol = volMa20 > 0 ? round(projVol / volMa20, 2) : Number(cand.RelVol20 || 0);
+    const prevDayVol = Number(cand.PrevDayVolume || 0);
+    const volConfirmed = projRvol >= 1.0 && (prevDayVol <= 0 ? Boolean(cand.VolHigherThanPrev) : projVol > prevDayVol);
+    const daysToEarn = cand.DaysToEarnings !== null && cand.DaysToEarnings !== undefined ? Number(cand.DaysToEarnings) : null;
+    const earningsRisk = daysToEarn !== null && daysToEarn >= 0 && daysToEarn <= 7;
+    const closed15mPx = bar15m && Number(bar15m.close) > 0 ? round(Number(bar15m.close), 2) : null;
+    const confirmed15m = closed15mPx === null ? true : closed15mPx >= entryTrigger;
 
     if (openSymSet.has(sym)) {
       pendingEntries.push({
@@ -378,6 +407,7 @@ export function stepPaperPortfolio({
         Grade: String(cand.Grade || '-'),
         SetupTag: setupTag,
         CurrentPrice: round(livePx, 2),
+        Closed15m: closed15mPx,
         EntryPrice: entryTrigger,
         DistToEntryPct: distToEntryPct,
         StdStop: stdStop,
@@ -385,6 +415,9 @@ export function stepPaperPortfolio({
         Tp1Price: tp1,
         Tp2Price: tp2,
         RrTp1: round(rrTp1, 2),
+        ProjRvol20: projRvol,
+        NextEarningsDate: String(cand.NextEarningsDate || ''),
+        DaysToEarnings: daysToEarn,
         PlannedBudgetUsd: 0,
         TriggerStatus: 'POZİSYON AÇIK',
         StatusNote: 'Portföyde aktif pozisyon olarak takip ediliyor.',
@@ -393,137 +426,138 @@ export function stepPaperPortfolio({
       continue;
     }
 
-    // Kalite doğrulaması (Stop & R:R)
     const validRiskReward = stdStop > 0 && stdStop < entryTrigger && riskPct > 0 && riskPct <= 10.0 && rrTp1 >= 1.0;
 
-    let triggered = false;
-    let fillPrice = livePx;
+    let priceTriggered = false;
     let status = 'TETİK BEKLİYOR';
     let note = '';
 
-    if (!validRiskReward) {
+    if (earningsRisk) {
+      status = 'BİLANÇO RİSKİ';
+      note = `Yaklaşan bilanço (${cand.NextEarningsDate || `${daysToEarn} gün`}): gap riskine karşı giriş engellendi.`;
+    } else if (!validRiskReward) {
       status = 'STOP/RR UYGUN DEĞİL';
-      note = `Risk %${riskPct.toFixed(1)} veya R:R ${rrTp1.toFixed(2)} kural dışı (Risk ≤ %10, R:R ≥ 1.0 olmalı).`;
-    } else if (setupTag === 'KIRILIM') {
-      if (livePx >= entryTrigger * 0.995 && livePx <= entryTrigger * 1.035) {
-        triggered = true;
-        fillPrice = livePx;
-        note = `Kırılım onaylı (giriş $${entryTrigger.toFixed(2)} civarı).`;
-      } else if (livePx > entryTrigger * 1.035) {
+      note = `Risk %${riskPct.toFixed(1)} veya R:R ${rrTp1.toFixed(2)} kural dışı (Risk ≤ %10, R:R ≥ 1.0).`;
+    } else if (setupTag === 'KIRILIM' || setupTag === 'ALARM / KIRILIMA YAKIN') {
+      if (livePx > entryTrigger * 1.03) {
         status = 'UZAMIŞ (KOVALAMA)';
-        note = `Fiyat girişin +%${distToEntryPct.toFixed(1)} üzerinde; geri çekilme beklenir.`;
-      } else {
+        note = `Fiyat tetiğin +%${distToEntryPct.toFixed(1)} üzerinde (>%3 kovalanmıyor).`;
+      } else if (livePx < entryTrigger) {
         status = 'TETİK BEKLİYOR';
-        note = `Fiyat kırılım seviyesi $${entryTrigger.toFixed(2)} altında.`;
-      }
-    } else if (setupTag === 'ALARM / KIRILIMA YAKIN') {
-      if ((dayHigh >= entryTrigger || livePx >= entryTrigger) && livePx <= entryTrigger * 1.035) {
-        triggered = true;
-        fillPrice = livePx >= entryTrigger ? livePx : entryTrigger;
-        note = `Düşen trend çizgisi ($${entryTrigger.toFixed(2)}) kırıldı, alım tetiklendi.`;
-      } else if (livePx > entryTrigger * 1.035) {
-        status = 'UZAMIŞ (KOVALAMA)';
-        note = `Fiyat alarm seviyesini +%${distToEntryPct.toFixed(1)} aşmış; kovalanmıyor.`;
+        note = `Fiyat düşen trend çizgisi ($${entryTrigger.toFixed(2)}) altında (%${Math.abs(distToEntryPct).toFixed(2)} kaldı).`;
+      } else if (!confirmed15m) {
+        status = '15DK MUM BEKLİYOR';
+        note = `Canlı $${livePx.toFixed(2)} >= $${entryTrigger.toFixed(2)}, ancak son kapanan 15dk mum ($${closed15mPx.toFixed(2)}) çizgi altında.`;
       } else {
-        status = 'TETİK BEKLİYOR';
-        note = `Kırılım alarmına ${Math.abs(distToEntryPct).toFixed(2)}% kaldı ($${livePx.toFixed(2)} → $${entryTrigger.toFixed(2)}).`;
+        priceTriggered = true;
       }
     } else {
-      // TREND SÜRÜŞÜ (8/8)
       const absD8 = Math.abs(Number(cand.DistEma8Pct || 0));
-      if (absD8 <= 4.5 && livePx >= entryTrigger * 0.995 && livePx <= entryTrigger * 1.03 && rrTp1 >= 1.3) {
-        triggered = true;
-        fillPrice = livePx;
-        note = `EMA 8 yakınında güçlü trend sürüşü (R:R ${rrTp1.toFixed(2)}).`;
-      } else if (livePx > entryTrigger * 1.03 || absD8 > 4.5) {
+      if (absD8 > 4.0 || livePx > entryTrigger * 1.03) {
         status = 'UZAMIŞ (KOVALAMA)';
         note = `EMA 8 uzaklığı %${Number(cand.DistEma8Pct || 0).toFixed(1)}; kısa MA'ya yaklaşması bekleniyor.`;
-      } else {
+      } else if (livePx < entryTrigger || rrTp1 < 1.5) {
         status = 'TETİK BEKLİYOR';
-        note = `Giriş seviyesi $${entryTrigger.toFixed(2)} bekleniyor.`;
+        note = rrTp1 < 1.5 ? `Trend sürüşü için R:R (${rrTp1.toFixed(2)}) < 1.5.` : `Giriş seviyesi $${entryTrigger.toFixed(2)} bekleniyor.`;
+      } else if (!confirmed15m) {
+        status = '15DK MUM BEKLİYOR';
+        note = `Son kapanan 15dk mum ($${closed15mPx.toFixed(2)}) giriş seviyesinin ($${entryTrigger.toFixed(2)}) altında.`;
+      } else {
+        priceTriggered = true;
       }
     }
 
-    if (triggered) {
+    if (priceTriggered && !volConfirmed) {
+      status = 'HACİM ONAYI BEKLİYOR';
+      const prevM = prevDayVol > 0 ? `${(prevDayVol / 1e6).toFixed(2)}M` : '-';
+      note = `Fiyat kırdı fakat tahmini RVOL ${projRvol.toFixed(2)}x < 1.0x veya tahmini hacim (${(projVol / 1e6).toFixed(2)}M) <= dün (${prevM}).`;
+      priceTriggered = false;
+    }
+
+    let plannedCost = 0;
+    if (priceTriggered) {
+      const execPx = round(livePx, 2);
+      const riskPerShare = execPx - stdStop;
+      const effRiskPct = execPx > 0 ? round((riskPerShare / execPx) * 100, 2) : riskPct;
+      const rawCostByRisk = riskPerShare > 0.005 ? (riskBudgetUsd / riskPerShare) * execPx : 0;
+      plannedCost = round(Math.min(cash, maxSlotCapUsd, rawCostByRisk), 2);
+
       if (!allowNewBuys) {
         status = 'REJİM ENGELİ';
         note = 'QQQ düşüş trendinde olduğu için alım yapılmadı.';
       } else if (stoppedToday.has(sym)) {
         status = 'BUGÜN STOPLANDI';
         note = 'Aynı gün stop olan hissede yeniden giriş yapılmaz.';
-      } else if (surviving.length >= maxPositions) {
+      } else if (surviving.length >= effectiveMaxPositions) {
         status = 'SLOT DOLU';
-        note = `Maksimum ${maxPositions} açık pozisyon limiti dolu.`;
-      } else if (cash < 20) {
+        note = `Aktif rejim için maksimum ${effectiveMaxPositions} pozisyon limiti dolu.`;
+      } else if (cash < 20 || plannedCost < 20) {
         status = 'NAKİT YETERSİZ';
-        note = `Kalan nakit ($${cash.toFixed(2)}) yeni pozisyon için yetersiz.`;
+        note = `Kalan nakit ($${cash.toFixed(2)}) sabit risk boyutu için yetersiz.`;
+      } else if (stdStop >= execPx || effRiskPct > 10.0) {
+        status = 'STOP/RR UYGUN DEĞİL';
+        note = `Dolum fiyatında ($${execPx.toFixed(2)}) stop riski %${effRiskPct.toFixed(1)} oldu.`;
       } else {
-        const execPx = round(fillPrice, 2);
-        const effRiskPct = execPx > 0 ? round(((execPx - stdStop) / execPx) * 100, 2) : riskPct;
-        if (stdStop >= execPx || effRiskPct > 10.0) {
-          status = 'STOP/RR UYGUN DEĞİL';
-          note = `Dolum fiyatında ($${execPx.toFixed(2)}) stop riski %${effRiskPct.toFixed(1)} oldu.`;
-        } else {
-          const budget = Math.min(targetSlotUsd > 0 ? targetSlotUsd : cash, cash);
-          let shares = round(budget / execPx, 4);
-          let cost = round(shares * execPx, 2);
-          if (cost > cash) {
-            shares = Math.floor((cash / execPx) * 10000) / 10000;
-            cost = round(shares * execPx, 2);
-          }
-          if (shares > 0 && cost > 0) {
-            cash = round(Math.max(0, cash - cost), 2);
-            const effTp1 = round(Math.max(tp1, execPx * 1.055), 2);
-            const effTp2 = round(Math.max(tp2, effTp1 * 1.065), 2);
-            const newPos = {
-              Symbol: sym,
-              Description: String(cand.Description || sym),
-              Exchange: String(cand.Exchange || 'NASDAQ'),
-              EntryDate: today,
-              EntryBarDate: String(cand.Date || today),
-              EntryScore: Number(cand.TotalScore || 0),
-              EntryGrade: String(cand.Grade || '-'),
-              EntrySetup: setupTag,
-              EntryPrice: execPx,
-              InitialShares: shares,
-              RemainingShares: shares,
-              InitialCost: cost,
-              RemainingCost: cost,
-              InitialStop: stdStop,
-              CurrentStop: stdStop,
-              StopReason: 'Başlangıç Stop (Standart)',
-              Tp1Price: effTp1,
-              Tp2Price: effTp2,
-              Tp1Hit: false,
-              Tp2Hit: false,
-              LastPrice: execPx,
-              SessionTag: lq?.SessionTag || 'GİRİŞ',
-              LastBarDate: String(cand.Date || today),
-              MarketValue: cost,
-              UnrealizedPnlUsd: 0,
-              UnrealizedPnlPct: 0,
-              CurrentR: 0
-            };
-            surviving.push(newPos);
-            openSymSet.add(sym);
+        let shares = round(plannedCost / execPx, 4);
+        let cost = round(shares * execPx, 2);
+        if (cost > cash) {
+          shares = Math.floor((cash / execPx) * 10000) / 10000;
+          cost = round(shares * execPx, 2);
+        }
+        if (shares > 0 && cost > 0) {
+          const actualRiskUsd = round(shares * riskPerShare, 2);
+          cash = round(Math.max(0, cash - cost), 2);
+          const effTp1 = round(Math.max(tp1, execPx * 1.055), 2);
+          const effTp2 = round(Math.max(tp2, effTp1 * 1.065), 2);
+          surviving.push({
+            Symbol: sym,
+            Description: String(cand.Description || sym),
+            Exchange: String(cand.Exchange || 'NASDAQ'),
+            EntryDate: today,
+            EntryBarDate: String(cand.Date || today),
+            EntryScore: Number(cand.TotalScore || 0),
+            EntryGrade: String(cand.Grade || '-'),
+            EntrySetup: setupTag,
+            EntryPrice: execPx,
+            InitialShares: shares,
+            RemainingShares: shares,
+            InitialCost: cost,
+            RemainingCost: cost,
+            InitialStop: stdStop,
+            CurrentStop: stdStop,
+            StopReason: 'Başlangıç Stop (Standart)',
+            Tp1Price: effTp1,
+            Tp2Price: effTp2,
+            Tp1Hit: false,
+            Tp2Hit: false,
+            LastPrice: execPx,
+            SessionTag: lq?.SessionTag || 'GİRİŞ',
+            LastBarDate: String(cand.Date || today),
+            MarketValue: cost,
+            UnrealizedPnlUsd: 0,
+            UnrealizedPnlPct: 0,
+            CurrentR: 0,
+            RiskUsd: actualRiskUsd
+          });
+          openSymSet.add(sym);
 
-            const buyEvt = {
-              Date: today,
-              Symbol: sym,
-              Action: 'BUY',
-              Shares: shares,
-              Price: execPx,
-              Value: cost,
-              PnlUsd: 0,
-              PnlPct: 0,
-              RMultiple: 0,
-              Reason: `8/8 Swing'e Hazır (${cand.TotalScore} ${cand.Grade} · ${setupTag}) — ${note}`
-            };
-            closedTrades.push(buyEvt);
-            todayEvents.push(buyEvt);
-            status = 'POZİSYON AÇILDI';
-            note = `${shares} adet @ $${execPx.toFixed(2)} ($${cost.toFixed(2)}) alındı.`;
-          }
+          const c15Txt = closed15mPx !== null ? `15dk $${closed15mPx.toFixed(2)}` : '15dk onaylı';
+          const buyEvt = {
+            Date: today,
+            Symbol: sym,
+            Action: 'BUY',
+            Shares: shares,
+            Price: execPx,
+            Value: cost,
+            PnlUsd: 0,
+            PnlPct: 0,
+            RMultiple: 0,
+            Reason: `8/8 (${cand.TotalScore} ${cand.Grade} · ${setupTag}) · ${c15Txt} · RVOL ${projRvol.toFixed(2)}x · Risk $${actualRiskUsd.toFixed(2)}`
+          };
+          closedTrades.push(buyEvt);
+          todayEvents.push(buyEvt);
+          status = 'POZİSYON AÇILDI';
+          note = `${shares} adet @ $${execPx.toFixed(2)} ($${cost.toFixed(2)}, Risk $${actualRiskUsd.toFixed(2)}, RVOL ${projRvol.toFixed(2)}x).`;
         }
       }
     }
@@ -536,6 +570,7 @@ export function stepPaperPortfolio({
       Grade: String(cand.Grade || '-'),
       SetupTag: setupTag,
       CurrentPrice: round(livePx, 2),
+      Closed15m: closed15mPx,
       EntryPrice: entryTrigger,
       DistToEntryPct: distToEntryPct,
       StdStop: stdStop,
@@ -543,7 +578,10 @@ export function stepPaperPortfolio({
       Tp1Price: tp1,
       Tp2Price: tp2,
       RrTp1: round(rrTp1, 2),
-      PlannedBudgetUsd: targetSlotUsd,
+      ProjRvol20: projRvol,
+      NextEarningsDate: String(cand.NextEarningsDate || ''),
+      DaysToEarnings: daysToEarn,
+      PlannedBudgetUsd: plannedCost || maxSlotCapUsd,
       TriggerStatus: status,
       StatusNote: note,
       TradingViewUrl: String(cand.TradingViewUrl || `https://www.tradingview.com/chart/?symbol=${sym}`)
