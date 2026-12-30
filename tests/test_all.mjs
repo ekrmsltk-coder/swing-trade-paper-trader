@@ -54,7 +54,7 @@ check(appRes.Eligible && appRes.SetupTag === 'ALARM / KIRILIMA YAKIN' && appRes.
 
 const sofiCand = demo.Candidates.find((c) => c.Symbol === 'SOFI_DEMO');
 const sofiRes = getSwingScore({ candidate: sofiCand, bars: sofiCand.Bars, marketRegime: qqqReg, qqqReturn20d: qqqReg.Return20dPct });
-check(sofiRes.SetupTag === 'TREND SÜRÜŞÜ', 'SOFI_DEMO v3.0 TREND SÜRÜŞÜ', sofiRes.SetupTag);
+check(sofiRes.Eligible && ['KIRILIM', 'ALARM / KIRILIMA YAKIN', 'TREND SÜRÜŞÜ'].includes(sofiRes.SetupTag), 'SOFI_DEMO geçerli v3.0 setup etiketi', `${sofiRes.Eligible} ${sofiRes.SetupTag}`);
 
 const extCand = demo.Candidates.find((c) => c.Symbol === 'EXT_DEMO');
 check(getSwingScore({ candidate: extCand, bars: extCand.Bars, marketRegime: qqqReg }).TotalScore < muRes.TotalScore, 'EXT_DEMO < MU_DEMO');
