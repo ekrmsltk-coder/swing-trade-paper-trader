@@ -182,13 +182,16 @@ export function exportTop50PdfReport({
     const readyBadge = r.SwingReady
       ? '<span class="pill-ready">8/8</span>'
       : `<span class="pill-part">${r.ChecklistPassedCount}/8</span>`;
+    const stopAdrTxt = `${fmtNum(r.StopToAdrRatio, 2, '×')}`;
+    const boxHi = r.ConsolidationHigh || r.EntryPrice;
+    const lodPx = r.LodStop || r.StdStop;
     return `<tr class="${r.SwingReady ? 'row-ready' : ''}">
       <td><b>${i + 1}</b></td><td><b>${esc(r.Symbol)}</b></td><td class="sm-sec">${esc(r.Sector)}</td>
       <td class="num"><b>${r.TotalScore}</b> ${esc(r.Grade)}</td><td class="ctr">${readyBadge}</td>
       <td class="sm-tag">${esc(r.SetupTag)}</td><td class="num">$${fmtNum(r.Close, 2)}</td>
       <td class="num">${fmtNum(r.PriorRallyPct, 1, '%', true)}</td><td class="num">${fmtNum(r.ContractionRatio, 2, 'x')}</td>
-      <td class="num">${fmtNum(r.Adr14Pct, 1, '%')}</td><td class="num">${fmtNum(r.RelVol20, 2, 'x')}</td>
-      <td class="num">$${fmtNum(r.StdStop, 2)}</td><td class="num">$${fmtNum(r.Tp1Price, 2)}</td>
+      <td class="num">${fmtNum(r.Adr14Pct, 1, '%')}</td><td class="num">$${fmtNum(boxHi, 2)}</td>
+      <td class="num">$${fmtNum(lodPx, 2)}</td><td class="num">${stopAdrTxt}</td>
       <td class="num"><b>${fmtNum(r.RrTp1, 2)}</b></td>
     </tr>`;
   }).join('\n');
@@ -216,9 +219,9 @@ export function exportTop50PdfReport({
       </div>
       <div class="sc-summary"><b>Kurulum Özeti:</b> ${esc(r.SetupSummary)}</div>
       <div class="trade-strip">
-        <div class="ts-box"><span>Giriş / Alarm</span><b>$${fmtNum(r.EntryPrice, 2)}</b></div>
-        <div class="ts-box stop"><span>Std Stop / Risk</span><b>$${fmtNum(r.StdStop, 2)} (-${fmtNum(r.RiskPct, 1)}%)</b></div>
-        <div class="ts-box"><span>Sıkı Stop</span><b>$${fmtNum(r.TightStop, 2)} (-${fmtNum(r.TightRiskPct, 1)}%)</b></div>
+        <div class="ts-box"><span>Sıkışma Üstü</span><b>$${fmtNum(r.ConsolidationHigh || r.EntryPrice, 2)}</b></div>
+        <div class="ts-box stop"><span>LOD Stop / Risk</span><b>$${fmtNum(r.LodStop || r.StdStop, 2)} (-${fmtNum(r.RiskPct, 2)}%)</b></div>
+        <div class="ts-box ${Number(r.StopToAdrRatio) > 1 ? 'stop' : ''}"><span>Stop / ADR14</span><b>${fmtNum(r.StopToAdrRatio, 2, '×')} (${fmtNum(r.Adr14Pct, 2, '%')})</b></div>
         <div class="ts-box tp"><span>TP1 (%25 Sat + BE)</span><b>$${fmtNum(r.Tp1Price, 2)} (+${fmtNum(r.Tp1GainPct, 1)}%)</b></div>
         <div class="ts-box tp"><span>TP2 / R:R</span><b>$${fmtNum(r.Tp2Price, 2)} · ${fmtNum(r.RrTp1, 2)}R</b></div>
       </div>
@@ -232,6 +235,7 @@ export function exportTop50PdfReport({
           <div class="kv"><span>EMA 8 / 21 / 50</span><b>$${fmtNum(r.Ema8, 2)} / $${fmtNum(r.Ema21, 2)} / $${fmtNum(r.Ema50, 2)}</b></div>
           <div class="kv"><span>Önceki Ralli / Dinlenme</span><b>${fmtNum(r.PriorRallyPct, 1, '%', true)} / ${r.PullbackBars} bar (-${fmtNum(r.PullbackDepthPct, 1)}%)</b></div>
           <div class="kv"><span>Daralma / EMA Destek</span><b>${fmtNum(r.ContractionRatio, 2, 'x')} / ${esc(r.TestedEma)}</b></div>
+          <div class="kv"><span>Sıkışma Kutusu (Alt–Üst)</span><b>$${fmtNum(r.ConsolidationLow, 2)} – $${fmtNum(r.ConsolidationHigh, 2)} (${fmtNum(r.DistToBoxHighPct, 2, '%', true)})</b></div>
           <div class="kv"><span>Hacim / 10G Ort. / RVOL</span><b>${fmtVol(r.Volume)} / ${fmtVol(r.AvgVol10)} / ${fmtNum(r.RelVol20, 2, 'x')}</b></div>
           <div class="kv"><span>ADR14 / 20G RS / 60G RS</span><b>${fmtNum(r.Adr14Pct, 2, '%')} / ${fmtNum(r.RsVsQqqPct, 1, '%', true)} / ${fmtNum(r.Rs60VsQqqPct, 1, '%', true)}</b></div>
         </div>
@@ -321,7 +325,7 @@ export function exportTop50PdfReport({
     <table class="sum"><thead><tr>
       <th>#</th><th>Sembol</th><th>Sektör</th><th class="num">Puan</th><th class="ctr">Kural</th><th>Setup</th>
       <th class="num">Fiyat</th><th class="num">Ralli%</th><th class="num">Daral.</th><th class="num">ADR%</th>
-      <th class="num">RVOL</th><th class="num">Stop</th><th class="num">TP1</th><th class="num">R:R</th>
+      <th class="num">Kutu Üst</th><th class="num">LOD Stop</th><th class="num">Stop/ADR</th><th class="num">R:R</th>
     </tr></thead><tbody>${summaryRows}</tbody></table>
     <div class="page-break"></div>
     <h2 class="sec">Detaylı Hisse Dosyaları</h2>${cardsHtml}
@@ -346,7 +350,7 @@ export function exportPortfolioDailyPdfReport({ pdfPath, portfolio, qqqRegime, s
         <td class="num">${fmtNum(p.RemainingShares, 4)}</td>
         <td class="num">$${fmtNum(p.EntryPrice, 2)}</td>
         <td class="num">$${fmtNum(p.LastPrice, 2)}</td>
-        <td class="num">$${fmtNum(p.CurrentStop, 2)}<div class="sub">${esc(p.StopReason)}</div></td>
+        <td class="num">$${fmtNum(p.CurrentStop, 2)}<div class="sub">${esc(p.StopReason)}${p.StopToAdrRatio ? ` (${fmtNum(p.StopToAdrRatio, 2, '×')} ADR)` : ''}</div></td>
         <td class="num">$${fmtNum(p.Tp1Price, 2)} ${p.Tp1Hit ? '✓' : ''}</td>
         <td class="num">$${fmtNum(p.Tp2Price, 2)} ${p.Tp2Hit ? '✓' : ''}</td>
         <td class="num ${cls}"><b>${fmtNum(p.UnrealizedPnlUsd, 2, '', true)}$</b> (${fmtNum(p.CurrentR, 2, 'R', true)})</td>
@@ -362,8 +366,8 @@ export function exportPortfolioDailyPdfReport({ pdfPath, portfolio, qqqRegime, s
         <td><b>${esc(pe.Symbol)}</b></td><td>${pe.TotalScore} ${esc(pe.Grade)} · ${esc(pe.SetupTag)}</td>
         <td><span class="st ${bCls}">${esc(pe.TriggerStatus)}</span></td>
         <td class="num">$${fmtNum(pe.CurrentPrice, 2)}<div class="sub">15dk: ${pe.Closed15m ? '$' + fmtNum(pe.Closed15m, 2) : '—'}</div></td>
-        <td class="num"><b>$${fmtNum(pe.EntryPrice, 2)}</b> (${fmtNum(pe.DistToEntryPct, 1, '%', true)})<div class="sub">RVOL: ${fmtNum(pe.ProjRvol20, 2)}x</div></td>
-        <td class="num">$${fmtNum(pe.StdStop, 2)} (-${fmtNum(pe.RiskPct, 1)}%)</td>
+        <td class="num"><b>$${fmtNum(pe.ConsolidationHigh || pe.EntryPrice, 2)}</b> (${fmtNum(pe.DistToEntryPct, 1, '%', true)})<div class="sub">RVOL: ${fmtNum(pe.ProjRvol20, 2)}x</div></td>
+        <td class="num">$${fmtNum(pe.LodStop || pe.StdStop, 2)} (-${fmtNum(pe.RiskPct, 2)}%)<div class="sub">${fmtNum(pe.StopToAdrRatio, 2, '×')} ADR (${fmtNum(pe.Adr14Pct, 1, '%')})</div></td>
         <td class="num">$${fmtNum(pe.Tp1Price, 2)} / $${fmtNum(pe.Tp2Price, 2)}</td>
         <td class="num"><b>${fmtNum(pe.RrTp1, 2)}R</b></td>
       </tr>`;
@@ -429,14 +433,14 @@ export function exportPortfolioDailyPdfReport({ pdfPath, portfolio, qqqRegime, s
     </tr></thead><tbody>${openRows}</tbody></table>
     <h2>8/8 Swing'e Hazır İzleme Listesi — Giriş, Stop &amp; Hedef Analizi</h2>
     <table><thead><tr>
-      <th>Hisse</th><th>Puan / Setup</th><th>Durum</th><th class="num">Fiyat</th><th class="num">Giriş Tetiği</th>
-      <th class="num">Std Stop</th><th class="num">TP1 / TP2</th><th class="num">R:R</th>
+      <th>Hisse</th><th>Puan / Setup</th><th>Durum</th><th class="num">Fiyat</th><th class="num">Sıkışma Üstü</th>
+      <th class="num">LOD Stop / ADR</th><th class="num">TP1 / TP2</th><th class="num">R:R</th>
     </tr></thead><tbody>${pendingRows}</tbody></table>
     <h2>Son İşlemler &amp; Kapanan Pozisyonlar</h2>
     <table><thead><tr>
       <th>Tarih</th><th>Hisse</th><th>İşlem</th><th class="num">Adet</th><th class="num">Fiyat</th><th class="num">K/Z (R)</th><th>Açıklama</th>
     </tr></thead><tbody>${tradeRows}</tbody></table>
-    <div class="rules"><b>Uygulanan Cuma Çevik Swing Trade Kuralları (Harfi Harfine):</b> Yalnızca 8/8 kuralı geçen ve bilançosu &gt;7 gün uzakta olan hisseler adaydır. Alım için fiyat giriş tetiğini kırmalı, <b>son kapanan 15dk mum</b> çizgi üstünde olmalı, +%3'ten fazla uzamamalı ve <b>seans saatine göre tahmini RVOL ≥ 1.0x &amp; tahmini hacim &gt; dün</b> olmalıdır. Sabit risk boyutlandırma uygulanır (tam <code>EMA8&gt;21&gt;50</code> yükselişte %1.0 risk, geçiş/yatay rejimde %0.5 risk &amp; maks 2-3 pozisyon; <code>BEARISH</code>'te alım yok). TP1'de %25 satılıp stop başa başa çekilir; TP2'de %25 daha satılıp stop EMA 21'e yükseltilir; gün sonunda TP2 öncesi EMA 21, TP2 sonrası EMA 8 altında kapanışta çıkılır.</div>
+    <div class="rules"><b>Uygulanan Swing Trade Kuralları (Sıkışma Kırılımı + LOD Stop ≤ 1× ADR):</b> Hisseler 5 çekirdek kritere göre (<b>yeterli hacim, volatilite ADR14 ≥ %2, önceki güçlü ralli, dinlenme/fiyat aralığı daralması, kısa vadeli EMA 8/21 yakınlığı</b>) artı trend, göreceli güç ve Risk/Ödül ile en güçlüden en zayıfa puanlanır (8/8). <b>Kırılım gelmezse işlem yok:</b> yalnızca sıkışma bölgesinin üst sınırını (<code>ConsolidationHigh</code>) aşan, son kapanan 15dk mumu üstünde olan, +%3'ten fazla uzamamış ve tahmini RVOL ≥ 1.0x (&gt; dün hacim) veren hisseler alınır. <b>LOD Stop &amp; ADR Kapısı:</b> stop giriş anına kadar oluşan günün en düşük fiyatı (LOD) alınır; <code>(Giriş − LOD) / Giriş &gt; ADR14%</code> ise işlem pas geçilir (<code>STOP &gt; 1x ADR (PAS)</code>). Sabit risk boyutlandırma uygulanır (tam <code>EMA8&gt;21&gt;50</code> yükselişte %1.0 risk, geçiş/yatay rejimde %0.5 risk; <code>BEARISH</code>'te alım yok). TP1'de %25 satılıp stop başa başa, TP2'de %25 daha satılıp stop EMA 21'e çekilir; TP2 öncesi EMA 21, TP2 sonrası EMA 8 altında kapanışta çıkılır.</div>
     <div class="foot">Sanal işlem laboratuvarıdır; gerçek yatırım tavsiyesi değildir.</div>
   </body></html>`;
 

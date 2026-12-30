@@ -329,9 +329,11 @@ export function stepPaperPortfolio({
   }
 
   // ============================================================================
-  // FAZ 2: 8/8 SWING'E HAZIR Listesini HARFİ HARFİNE Cuma Çevik Kurallarıyla Değerlendir
-  // 1) QQQ + SPY kademeli piyasa rejimi   2) Bilanço (<= 7 gün) koruması
-  // 3) 15dk mum kapanışı onayı (fitil yok) 4) Projected RVOL >= 1.0 & > Dün Hacim
+  // FAZ 2: 8/8 SWING'E HAZIR Listesini Sıkışma Kırılımı + LOD Stop ≤ 1× ADR ile Değerlendir
+  // 1) Kırılım Yoksa İşlem Yok (sadece sıkışma üstü kırılım)
+  // 2) Stop = giriş anına kadar oluşan günün en düşük fiyatı (LOD)
+  // 3) (Giriş - LOD) / Giriş > ADR14% ise işlemi PAS GEÇ
+  // 4) QQQ + SPY kademeli piyasa rejimi + bilanço (<=7g) + 15dk mum + RVOL
   // 5) Sabit %1 risk bazlı pozisyon boyutu (maks %25 tavan × rejim katsayısı)
   // ============================================================================
   const qqqStatus = String(scanData?.MarketRegime?.QQQ?.Status || 'UNKNOWN');
@@ -377,13 +379,27 @@ export function stepPaperPortfolio({
     const lq = liveQuotes[sym];
     const bar15m = intraday15mMap[sym] || null;
     const livePx = Number(lq?.LivePrice || cand.Close || 0);
-    const entryTrigger = round(Number(cand.EntryPrice || cand.Close || 0), 2);
-    const stdStop = round(Number(cand.StdStop || 0), 2);
-    const riskPct = Number(cand.RiskPct || 0);
+    const breakoutLevel = round(Number(cand.ConsolidationHigh || cand.EntryPrice || cand.Close || 0), 2);
+    const entryTrigger = breakoutLevel;
+    const adr14Pct = Number(cand.Adr14Pct || 0);
+    const refPxForLod = livePx > 0 ? livePx : entryTrigger;
+    const lodCandidates = [];
+    if (Number(bar15m?.todayLod) > 0 && Number(bar15m.todayLod) < refPxForLod) lodCandidates.push(Number(bar15m.todayLod));
+    if (Number(lq?.EffectiveLow) > 0 && Number(lq.EffectiveLow) < refPxForLod) lodCandidates.push(Number(lq.EffectiveLow));
+    const liveLodStop = round(
+      lodCandidates.length > 0 ? Math.min(...lodCandidates) : Number(cand.LodStop || cand.StdStop || 0),
+      2
+    );
+    const liveRiskPct = refPxForLod > 0 && liveLodStop > 0 && liveLodStop < refPxForLod
+      ? round(((refPxForLod - liveLodStop) / refPxForLod) * 100, 2)
+      : Number(cand.RiskPct || 0);
+    const liveStopToAdr = adr14Pct > 0 && liveRiskPct > 0 ? round(liveRiskPct / adr14Pct, 2) : 99;
     const tp1 = round(Math.max(Number(cand.Tp1Price || 0), entryTrigger * 1.055), 2);
     const tp2 = round(Math.max(Number(cand.Tp2Price || 0), tp1 * 1.065), 2);
-    const rrTp1 = Number(cand.RrTp1 || (entryTrigger > stdStop ? (tp1 - entryTrigger) / (entryTrigger - stdStop) : 0));
-    const setupTag = String(cand.SetupTag || 'TREND SÜRÜŞÜ');
+    const rrTp1 = refPxForLod > liveLodStop && liveLodStop > 0
+      ? round((tp1 - refPxForLod) / (refPxForLod - liveLodStop), 2)
+      : Number(cand.RrTp1 || 0);
+    const setupTag = String(cand.SetupTag || 'KIRILIM YOK');
     const distToEntryPct = entryTrigger > 0 ? round(((livePx - entryTrigger) / entryTrigger) * 100, 2) : 0;
 
     // Seans saatine göre zaman-düzeltmeli tahmini günlük hacim & RVOL
@@ -396,7 +412,7 @@ export function stepPaperPortfolio({
     const daysToEarn = cand.DaysToEarnings !== null && cand.DaysToEarnings !== undefined ? Number(cand.DaysToEarnings) : null;
     const earningsRisk = daysToEarn !== null && daysToEarn >= 0 && daysToEarn <= 7;
     const closed15mPx = bar15m && Number(bar15m.close) > 0 ? round(Number(bar15m.close), 2) : null;
-    const confirmed15m = closed15mPx === null ? true : closed15mPx >= entryTrigger;
+    const confirmed15m = closed15mPx === null ? true : closed15mPx >= breakoutLevel;
 
     if (openSymSet.has(sym)) {
       pendingEntries.push({
@@ -409,12 +425,16 @@ export function stepPaperPortfolio({
         CurrentPrice: round(livePx, 2),
         Closed15m: closed15mPx,
         EntryPrice: entryTrigger,
+        ConsolidationHigh: breakoutLevel,
         DistToEntryPct: distToEntryPct,
-        StdStop: stdStop,
-        RiskPct: round(riskPct, 2),
+        StdStop: liveLodStop,
+        LodStop: liveLodStop,
+        Adr14Pct: round(adr14Pct, 2),
+        StopToAdrRatio: liveStopToAdr,
+        RiskPct: liveRiskPct,
         Tp1Price: tp1,
         Tp2Price: tp2,
-        RrTp1: round(rrTp1, 2),
+        RrTp1: rrTp1,
         ProjRvol20: projRvol,
         NextEarningsDate: String(cand.NextEarningsDate || ''),
         DaysToEarnings: daysToEarn,
@@ -426,8 +446,6 @@ export function stepPaperPortfolio({
       continue;
     }
 
-    const validRiskReward = stdStop > 0 && stdStop < entryTrigger && riskPct > 0 && riskPct <= 10.0 && rrTp1 >= 1.0;
-
     let priceTriggered = false;
     let status = 'TETİK BEKLİYOR';
     let note = '';
@@ -435,54 +453,52 @@ export function stepPaperPortfolio({
     if (earningsRisk) {
       status = 'BİLANÇO RİSKİ';
       note = `Yaklaşan bilanço (${cand.NextEarningsDate || `${daysToEarn} gün`}): gap riskine karşı giriş engellendi.`;
-    } else if (!validRiskReward) {
-      status = 'STOP/RR UYGUN DEĞİL';
-      note = `Risk %${riskPct.toFixed(1)} veya R:R ${rrTp1.toFixed(2)} kural dışı (Risk ≤ %10, R:R ≥ 1.0).`;
-    } else if (setupTag === 'KIRILIM' || setupTag === 'ALARM / KIRILIMA YAKIN') {
-      if (livePx > entryTrigger * 1.03) {
-        status = 'UZAMIŞ (KOVALAMA)';
-        note = `Fiyat tetiğin +%${distToEntryPct.toFixed(1)} üzerinde (>%3 kovalanmıyor).`;
-      } else if (livePx < entryTrigger) {
-        status = 'TETİK BEKLİYOR';
-        note = `Fiyat düşen trend çizgisi ($${entryTrigger.toFixed(2)}) altında (%${Math.abs(distToEntryPct).toFixed(2)} kaldı).`;
-      } else if (!confirmed15m) {
-        status = '15DK MUM BEKLİYOR';
-        note = `Canlı $${livePx.toFixed(2)} >= $${entryTrigger.toFixed(2)}, ancak son kapanan 15dk mum ($${closed15mPx.toFixed(2)}) çizgi altında.`;
-      } else {
-        priceTriggered = true;
-      }
+    } else if (setupTag !== 'KIRILIM' && setupTag !== 'ALARM / KIRILIMA YAKIN') {
+      status = 'KIRILIM YOK (İŞLEM YOK)';
+      note = `Hisse sıkışma bölgesi kırılımı üretmedi (${setupTag}). Kırılım gelmeden işlem açılmaz.`;
+    } else if (livePx <= breakoutLevel) {
+      status = 'TETİK BEKLİYOR';
+      note = `Fiyat sıkışma üst sınırı ($${breakoutLevel.toFixed(2)}) üzerinde değil (%${Math.abs(distToEntryPct).toFixed(2)} kaldı). Kırılım gelmezse işlem yok.`;
+    } else if (livePx > breakoutLevel * 1.03) {
+      status = 'UZAMIŞ (KOVALAMA)';
+      note = `Fiyat sıkışma üstünün +%${distToEntryPct.toFixed(1)} üzerinde (>%3 kovalanmıyor).`;
+    } else if (!confirmed15m) {
+      status = '15DK MUM BEKLİYOR';
+      note = `Canlı $${livePx.toFixed(2)} > $${breakoutLevel.toFixed(2)}, ancak son kapanan 15dk mum ($${closed15mPx.toFixed(2)}) sıkışma üstü altında.`;
     } else {
-      const absD8 = Math.abs(Number(cand.DistEma8Pct || 0));
-      if (absD8 > 4.0 || livePx > entryTrigger * 1.03) {
-        status = 'UZAMIŞ (KOVALAMA)';
-        note = `EMA 8 uzaklığı %${Number(cand.DistEma8Pct || 0).toFixed(1)}; kısa MA'ya yaklaşması bekleniyor.`;
-      } else if (livePx < entryTrigger || rrTp1 < 1.5) {
-        status = 'TETİK BEKLİYOR';
-        note = rrTp1 < 1.5 ? `Trend sürüşü için R:R (${rrTp1.toFixed(2)}) < 1.5.` : `Giriş seviyesi $${entryTrigger.toFixed(2)} bekleniyor.`;
-      } else if (!confirmed15m) {
-        status = '15DK MUM BEKLİYOR';
-        note = `Son kapanan 15dk mum ($${closed15mPx.toFixed(2)}) giriş seviyesinin ($${entryTrigger.toFixed(2)}) altında.`;
-      } else {
-        priceTriggered = true;
-      }
+      priceTriggered = true;
     }
 
     if (priceTriggered && !volConfirmed) {
       status = 'HACİM ONAYI BEKLİYOR';
       const prevM = prevDayVol > 0 ? `${(prevDayVol / 1e6).toFixed(2)}M` : '-';
-      note = `Fiyat kırdı fakat tahmini RVOL ${projRvol.toFixed(2)}x < 1.0x veya tahmini hacim (${(projVol / 1e6).toFixed(2)}M) <= dün (${prevM}).`;
+      note = `Sıkışma kırıldı fakat tahmini RVOL ${projRvol.toFixed(2)}x < 1.0x veya tahmini hacim (${(projVol / 1e6).toFixed(2)}M) <= dün (${prevM}).`;
       priceTriggered = false;
     }
 
     let plannedCost = 0;
     if (priceTriggered) {
       const execPx = round(livePx, 2);
-      const riskPerShare = execPx - stdStop;
-      const effRiskPct = execPx > 0 ? round((riskPerShare / execPx) * 100, 2) : riskPct;
+      const execLodCands = [];
+      if (Number(bar15m?.todayLod) > 0 && Number(bar15m.todayLod) < execPx) execLodCands.push(Number(bar15m.todayLod));
+      if (Number(lq?.EffectiveLow) > 0 && Number(lq.EffectiveLow) < execPx) execLodCands.push(Number(lq.EffectiveLow));
+      const execLodStop = round(
+        execLodCands.length > 0 ? Math.min(...execLodCands) : Number(cand.LodStop || cand.StdStop || 0),
+        2
+      );
+      const riskPerShare = execPx - execLodStop;
+      const effRiskPct = execPx > 0 && riskPerShare > 0 ? round((riskPerShare / execPx) * 100, 2) : 0;
+      const effStopToAdr = adr14Pct > 0 && effRiskPct > 0 ? round(effRiskPct / adr14Pct, 2) : 99;
       const rawCostByRisk = riskPerShare > 0.005 ? (riskBudgetUsd / riskPerShare) * execPx : 0;
       plannedCost = round(Math.min(cash, maxSlotCapUsd, rawCostByRisk), 2);
 
-      if (!allowNewBuys) {
+      if (execLodStop <= 0 || execLodStop >= execPx || adr14Pct <= 0 || effRiskPct > adr14Pct) {
+        status = 'STOP > 1x ADR (PAS)';
+        note = `Giriş $${execPx.toFixed(2)} – günün dibi (LOD) $${execLodStop.toFixed(2)} mesafesi %${effRiskPct.toFixed(2)} > ADR14 %${adr14Pct.toFixed(2)} (${effStopToAdr.toFixed(2)}× ADR). İşlem pas geçildi.`;
+      } else if (rrTp1 < 1.0) {
+        status = 'STOP/RR UYGUN DEĞİL';
+        note = `LOD stop ile R:R (${rrTp1.toFixed(2)}) < 1.0.`;
+      } else if (!allowNewBuys) {
         status = 'REJİM ENGELİ';
         note = 'QQQ düşüş trendinde olduğu için alım yapılmadı.';
       } else if (stoppedToday.has(sym)) {
@@ -494,9 +510,6 @@ export function stepPaperPortfolio({
       } else if (cash < 20 || plannedCost < 20) {
         status = 'NAKİT YETERSİZ';
         note = `Kalan nakit ($${cash.toFixed(2)}) sabit risk boyutu için yetersiz.`;
-      } else if (stdStop >= execPx || effRiskPct > 10.0) {
-        status = 'STOP/RR UYGUN DEĞİL';
-        note = `Dolum fiyatında ($${execPx.toFixed(2)}) stop riski %${effRiskPct.toFixed(1)} oldu.`;
       } else {
         let shares = round(plannedCost / execPx, 4);
         let cost = round(shares * execPx, 2);
@@ -519,13 +532,16 @@ export function stepPaperPortfolio({
             EntryGrade: String(cand.Grade || '-'),
             EntrySetup: setupTag,
             EntryPrice: execPx,
+            ConsolidationHigh: breakoutLevel,
             InitialShares: shares,
             RemainingShares: shares,
             InitialCost: cost,
             RemainingCost: cost,
-            InitialStop: stdStop,
-            CurrentStop: stdStop,
-            StopReason: 'Başlangıç Stop (Standart)',
+            InitialStop: execLodStop,
+            CurrentStop: execLodStop,
+            StopReason: 'Günün Dibi (LOD ≤ 1× ADR)',
+            StopToAdrRatio: effStopToAdr,
+            Adr14Pct: round(adr14Pct, 2),
             Tp1Price: effTp1,
             Tp2Price: effTp2,
             Tp1Hit: false,
@@ -552,12 +568,12 @@ export function stepPaperPortfolio({
             PnlUsd: 0,
             PnlPct: 0,
             RMultiple: 0,
-            Reason: `8/8 (${cand.TotalScore} ${cand.Grade} · ${setupTag}) · ${c15Txt} · RVOL ${projRvol.toFixed(2)}x · Risk $${actualRiskUsd.toFixed(2)}`
+            Reason: `8/8 (${cand.TotalScore} ${cand.Grade} · ${setupTag}) · Kutu>$${breakoutLevel.toFixed(2)} · LOD $${execLodStop.toFixed(2)} (${effStopToAdr.toFixed(2)}× ADR) · ${c15Txt} · RVOL ${projRvol.toFixed(2)}x · Risk $${actualRiskUsd.toFixed(2)}`
           };
           closedTrades.push(buyEvt);
           todayEvents.push(buyEvt);
           status = 'POZİSYON AÇILDI';
-          note = `${shares} adet @ $${execPx.toFixed(2)} ($${cost.toFixed(2)}, Risk $${actualRiskUsd.toFixed(2)}, RVOL ${projRvol.toFixed(2)}x).`;
+          note = `${shares} adet @ $${execPx.toFixed(2)} ($${cost.toFixed(2)}, LOD Stop $${execLodStop.toFixed(2)} = ${effStopToAdr.toFixed(2)}× ADR, Risk $${actualRiskUsd.toFixed(2)}, RVOL ${projRvol.toFixed(2)}x).`;
         }
       }
     }
@@ -572,12 +588,16 @@ export function stepPaperPortfolio({
       CurrentPrice: round(livePx, 2),
       Closed15m: closed15mPx,
       EntryPrice: entryTrigger,
+      ConsolidationHigh: breakoutLevel,
       DistToEntryPct: distToEntryPct,
-      StdStop: stdStop,
-      RiskPct: round(riskPct, 2),
+      StdStop: liveLodStop,
+      LodStop: liveLodStop,
+      Adr14Pct: round(adr14Pct, 2),
+      StopToAdrRatio: liveStopToAdr,
+      RiskPct: liveRiskPct,
       Tp1Price: tp1,
       Tp2Price: tp2,
-      RrTp1: round(rrTp1, 2),
+      RrTp1: rrTp1,
       ProjRvol20: projRvol,
       NextEarningsDate: String(cand.NextEarningsDate || ''),
       DaysToEarnings: daysToEarn,

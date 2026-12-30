@@ -85,6 +85,35 @@ export async function getYahoo15mConfirmedClose(symbol) {
     const ts = res?.timestamp;
     const q = res?.indicators?.quote?.[0];
     if (!Array.isArray(ts) || !q || ts.length === 0) return null;
+
+    // 2 günlük 15dk verideki en güncel NY işlem gününü bul
+    let sessionDate = null;
+    for (let i = ts.length - 1; i >= 0; i--) {
+      const barTs = Number(ts[i]);
+      const c = q.close?.[i];
+      const l = q.low?.[i];
+      if ((c == null || Number(c) <= 0) && (l == null || Number(l) <= 0)) continue;
+      sessionDate = getEasternParts(new Date(barTs * 1000)).dateStr;
+      break;
+    }
+
+    // O güne ait tüm 15dk barlarından gerçek gün içi LOD (günün dibi) ve tepeyi hesapla
+    let todayLod = Infinity;
+    let todayHigh = -Infinity;
+    if (sessionDate) {
+      for (let i = 0; i < ts.length; i++) {
+        const barTs = Number(ts[i]);
+        const dStr = getEasternParts(new Date(barTs * 1000)).dateStr;
+        if (dStr !== sessionDate) continue;
+        const l = Number(q.low?.[i]);
+        const h = Number(q.high?.[i]);
+        if (Number.isFinite(l) && l > 0 && l < todayLod) todayLod = l;
+        if (Number.isFinite(h) && h > 0 && h > todayHigh) todayHigh = h;
+      }
+    }
+    const cleanLod = Number.isFinite(todayLod) && todayLod > 0 ? round(todayLod, 4) : null;
+    const cleanHigh = Number.isFinite(todayHigh) && todayHigh > 0 ? round(todayHigh, 4) : null;
+
     const nowSec = Math.floor(Date.now() / 1000);
     for (let i = ts.length - 1; i >= 0; i--) {
       const barTs = Number(ts[i]);
@@ -97,15 +126,32 @@ export async function getYahoo15mConfirmedClose(symbol) {
           high: round(Number(q.high?.[i] ?? c), 4),
           low: round(Number(q.low?.[i] ?? c), 4),
           volume: Math.round(Number(q.volume?.[i] ?? 0)),
-          barTimeUtc: new Date(barTs * 1000).toISOString()
+          barTimeUtc: new Date(barTs * 1000).toISOString(),
+          todayLod: cleanLod,
+          todayHigh: cleanHigh,
+          sessionDate
         };
       }
+    }
+    if (cleanLod !== null) {
+      return {
+        close: null,
+        high: null,
+        low: null,
+        volume: 0,
+        barTimeUtc: null,
+        todayLod: cleanLod,
+        todayHigh: cleanHigh,
+        sessionDate
+      };
     }
     return null;
   } catch {
     return null;
   }
 }
+
+export const getYahooIntraday15m = getYahoo15mConfirmedClose;
 
 export async function getTradingViewCandidates(config, topN = 100, includeRedDays = false) {
   const minPrice = Number(config.screener.minPrice);
@@ -546,26 +592,26 @@ export function getDemoDataset() {
   const qqqBars = buildSeries(500, 0.0022, 80, [596, 598, 597, 599, 601, 600, 602, 604, 605, 607], Array(10).fill(0.006), Array(10).fill(0.006), [45e6, 44e6, 43e6, 46e6, 42e6, 41e6, 44e6, 47e6, 45e6, 48e6], 44e6, 0.007);
   const spyBars = buildSeries(540, 0.0018, 80, [623, 624, 625, 624, 626, 627, 628, 629, 630, 631], Array(10).fill(0.005), Array(10).fill(0.005), [60e6, 59e6, 58e6, 61e6, 57e6, 56e6, 59e6, 62e6, 60e6, 63e6], 59e6, 0.006);
 
-  const muPre = buildSeries(78, 0.0055, 75, [128.0], [0.015], [0.012], [14e6], 12e6, 0.025);
+  const muPre = buildSeries(78, 0.0055, 75, [128.0], [0.015], [0.012], [14e6], 12e6, 0.028);
   const muPeak = muPre[muPre.length - 1].Close;
-  const muTail = [0.98, 0.96, 0.945, 0.93, 0.922, 0.926, 0.924, 0.928, 0.926, 0.930, 0.928, 0.960].map((m) => muPeak * m);
+  const muTail = [0.98, 0.96, 0.945, 0.93, 0.922, 0.926, 0.924, 0.928, 0.926, 0.930, 0.928, 0.948].map((m) => muPeak * m);
   const muBars = newSyntheticBars({
     startPrice: 78,
     closes: [...muPre.map((b) => b.Close), ...muTail],
-    highPctAboveClose: [...muPre.map(() => 0.024), 0.018, 0.016, 0.015, 0.014, 0.012, 0.010, 0.010, 0.009, 0.008, 0.008, 0.009, 0.012],
-    lowPctBelowClose: [...muPre.map(() => 0.024), 0.018, 0.016, 0.015, 0.014, 0.013, 0.010, 0.009, 0.008, 0.008, 0.008, 0.009, 0.010],
+    highPctAboveClose: [...muPre.map(() => 0.028), 0.018, 0.016, 0.015, 0.014, 0.012, 0.010, 0.010, 0.009, 0.008, 0.008, 0.009, 0.006],
+    lowPctBelowClose: [...muPre.map(() => 0.028), 0.018, 0.016, 0.015, 0.014, 0.013, 0.010, 0.009, 0.008, 0.008, 0.008, 0.009, 0.004],
     volumes: [...muPre.map((b) => b.Volume), 9.5e6, 8.8e6, 8.2e6, 7.6e6, 7.1e6, 6.8e6, 6.5e6, 6.2e6, 6.0e6, 5.8e6, 6.1e6, 21.5e6]
   });
 
   const appPre = buildSeries(260, 0.006, 75, [445.0], [0.018], [0.012], [6.2e6], 5.2e6, 0.025);
   const appPeak = appPre[appPre.length - 1].Close;
-  const appTail = [0.985, 0.975, 0.960, 0.952, 0.944, 0.946, 0.936, 0.939].map((m) => appPeak * m);
+  const appTail = [0.985, 0.970, 0.955, 0.946, 0.944, 0.946, 0.942, 0.944, 0.943, 0.941, 0.944].map((m) => appPeak * m);
   const appBars = newSyntheticBars({
     startPrice: 260,
     closes: [...appPre.map((b) => b.Close), ...appTail],
-    highPctAboveClose: [...appPre.map(() => 0.024), 0.015, 0.014, 0.013, 0.012, 0.010, 0.010, 0.009, 0.009],
-    lowPctBelowClose: [...appPre.map(() => 0.024), 0.015, 0.014, 0.013, 0.012, 0.010, 0.009, 0.009, 0.008],
-    volumes: [...appPre.map((b) => b.Volume), 4.2e6, 3.9e6, 3.6e6, 3.3e6, 3.1e6, 2.9e6, 2.7e6, 3.1e6]
+    highPctAboveClose: [...appPre.map(() => 0.024), 0.015, 0.014, 0.013, 0.012, 0.010, 0.010, 0.009, 0.009, 0.008, 0.008, 0.008],
+    lowPctBelowClose: [...appPre.map(() => 0.024), 0.015, 0.014, 0.013, 0.012, 0.010, 0.009, 0.009, 0.008, 0.008, 0.008, 0.007],
+    volumes: [...appPre.map((b) => b.Volume), 4.2e6, 3.9e6, 3.6e6, 3.3e6, 3.1e6, 2.9e6, 2.8e6, 2.7e6, 2.6e6, 2.5e6, 3.0e6]
   });
 
   const sofiBars = buildSeries(14, 0.007, 78, [26.2, 26.6, 26.4, 26.8, 27.1, 26.9, 27.2, 27.5, 27.6, 27.8], [0.018, 0.018, 0.016, 0.016, 0.018, 0.016, 0.016, 0.018, 0.018, 0.018], [0.016, 0.016, 0.015, 0.015, 0.016, 0.015, 0.015, 0.016, 0.016, 0.016], [38e6, 39e6, 35e6, 40e6, 42e6, 36e6, 41e6, 45e6, 43e6, 48e6], 38e6, 0.024);

@@ -120,7 +120,7 @@ export function buildStaticSite({ dataDir, docsDir }) {
         <td>${fmtNum(p.RemainingShares, 4)}</td>
         <td>$${fmtNum(p.EntryPrice, 2)}</td>
         <td>$${fmtNum(p.LastPrice, 2)} <span class="mini">${esc(p.SessionTag || '')}</span></td>
-        <td>$${fmtNum(p.CurrentStop, 2)}<div class="sub">${esc(p.StopReason)}</div></td>
+        <td>$${fmtNum(p.CurrentStop, 2)}<div class="sub">${esc(p.StopReason)}${p.StopToAdrRatio ? ` (${fmtNum(p.StopToAdrRatio, 2, '×')} ADR)` : ''}</div></td>
         <td>$${fmtNum(p.Tp1Price, 2)} ${p.Tp1Hit ? '<span class="pos">✓</span>' : ''}</td>
         <td>$${fmtNum(p.Tp2Price, 2)} ${p.Tp2Hit ? '<span class="pos">✓</span>' : ''}</td>
         <td class="${clsSign(upnl)}"><strong>${fmtNum(upnl, 2, '$', true)} (${fmtNum(p.CurrentR, 2, 'R', true)})</strong></td>
@@ -138,8 +138,8 @@ export function buildStaticSite({ dataDir, docsDir }) {
         <td><strong>${pe.TotalScore}</strong> ${esc(pe.Grade)} &bull; ${esc(pe.SetupTag)}<div class="sub">Tahm. RVOL: ${fmtNum(pe.ProjRvol20, 2)}x</div></td>
         <td><span class="badge ${stCls}">${esc(s)}</span></td>
         <td>$${fmtNum(pe.CurrentPrice, 2)}<div class="sub">15dk: ${pe.Closed15m ? '$' + fmtNum(pe.Closed15m, 2) : '—'}</div></td>
-        <td><strong>$${fmtNum(pe.EntryPrice, 2)}</strong><div class="sub">${fmtNum(pe.DistToEntryPct, 2, '%', true)}</div></td>
-        <td>$${fmtNum(pe.StdStop, 2)}<div class="sub">-${fmtNum(pe.RiskPct, 1)}%</div></td>
+        <td><strong>$${fmtNum(pe.ConsolidationHigh || pe.EntryPrice, 2)}</strong><div class="sub">${fmtNum(pe.DistToEntryPct, 2, '%', true)}</div></td>
+        <td>$${fmtNum(pe.LodStop || pe.StdStop, 2)}<div class="sub">-${fmtNum(pe.RiskPct, 2)}% · ${fmtNum(pe.StopToAdrRatio, 2, '×')} ADR</div></td>
         <td>$${fmtNum(pe.Tp1Price, 2)} / $${fmtNum(pe.Tp2Price, 2)}</td>
         <td><strong>${fmtNum(pe.RrTp1, 2)}R</strong></td>
         <td class="note-cell">${esc(pe.StatusNote)}</td>
@@ -177,9 +177,9 @@ export function buildStaticSite({ dataDir, docsDir }) {
       <td>$${fmtNum(r.Close, 2)}</td>
       <td class="${clsSign(r.DailyChangePct)}">${fmtNum(r.DailyChangePct, 2, '%', true)}</td>
       <td>${fmtNum(r.PriorRallyPct, 1, '%', true)}</td>
-      <td>$${fmtNum(r.EntryPrice, 2)}</td>
-      <td>$${fmtNum(r.StdStop, 2)}</td>
-      <td>$${fmtNum(r.Tp1Price, 2)}</td>
+      <td>$${fmtNum(r.ConsolidationHigh || r.EntryPrice, 2)}</td>
+      <td>$${fmtNum(r.LodStop || r.StdStop, 2)}</td>
+      <td class="${Number(r.StopToAdrRatio) > 1 ? 'neg' : ''}">${fmtNum(r.StopToAdrRatio, 2, '×')}</td>
       <td><strong>${fmtNum(r.RrTp1, 2)}R</strong></td>
     </tr>`;
   }).join('\n');
@@ -244,7 +244,7 @@ export function buildStaticSite({ dataDir, docsDir }) {
     <header>
       <div>
         <h1>Swing Trade $1.000 Sanal Portföy Paneli</h1>
-        <div class="sub">Cuma Çevik EMA 8/21/50 &bull; 8/8 Swing'e Hazır Takibi &bull; %100 Ücretsiz 7/24 GitHub Actions &amp; Pages</div>
+        <div class="sub">Sıkışma Kırılımı (Kırılım Yoksa İşlem Yok) &bull; Günün Dibi (LOD) Stop ≤ 1× ADR14 &bull; EMA 8/21/50 &bull; 7/24 GitHub Actions</div>
       </div>
       <div class="regime-pill ${qqq?.Status === 'BEARISH' ? 'bear' : ''}">${esc(regimeText)}</div>
     </header>
@@ -286,7 +286,7 @@ export function buildStaticSite({ dataDir, docsDir }) {
     <section>
       <h2>8/8 Swing'e Hazır Listesi — Giriş Noktası, Stop &amp; Hedef Analizi (${(pf.PendingEntries || []).length})</h2>
       <table>
-        <thead><tr><th>Hisse</th><th>Puan / Setup</th><th>Tetik Durumu</th><th>Güncel</th><th>Giriş Tetiği</th><th>Std Stop</th><th>TP1 / TP2</th><th>R:R</th><th>Değerlendirme</th></tr></thead>
+        <thead><tr><th>Hisse</th><th>Puan / Setup</th><th>Tetik Durumu</th><th>Güncel</th><th>Sıkışma Üstü</th><th>LOD Stop / ADR</th><th>TP1 / TP2</th><th>R:R</th><th>Değerlendirme</th></tr></thead>
         <tbody>${pendingRows}</tbody>
       </table>
     </section>
@@ -311,7 +311,7 @@ export function buildStaticSite({ dataDir, docsDir }) {
         </span>
       </h2>
       <table>
-        <thead><tr><th>#</th><th>Sembol</th><th>Puan</th><th>Kural</th><th>Setup</th><th>Fiyat</th><th>Gün%</th><th>Ralli%</th><th>Giriş</th><th>Stop</th><th>TP1</th><th>R:R</th></tr></thead>
+        <thead><tr><th>#</th><th>Sembol</th><th>Puan</th><th>Kural</th><th>Setup</th><th>Fiyat</th><th>Gün%</th><th>Ralli%</th><th>Sıkışma Üstü</th><th>LOD Stop</th><th>Stop/ADR</th><th>R:R</th></tr></thead>
         <tbody>${top50Rows || '<tr><td colspan="12" class="empty">Henüz tarama sonucu yok.</td></tr>'}</tbody>
       </table>
     </section>

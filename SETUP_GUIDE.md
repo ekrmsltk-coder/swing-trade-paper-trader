@@ -11,7 +11,8 @@ Bu proje, **Martin Luk Paper Trader** ile birebir aynı **sıfır maliyetli (\$0
 | **Top 50 & Günlük \$1.000 Portföy PDF** | **`16:15`** | **`23:15`** | **`00:15`** |
 
 ## Uygulanan Giriş / Stop / Kâr Alma Kuralları
-- **Yalnızca 8/8 `SWING'E HAZIR`** hisseler portföy adayı olur (hacim, volatilite, önceki güçlü ralli, dinlenme/daralma, kısa MA yakınlığı, trend, RS, Risk/Ödül).
-- **Giriş Disiplini:** Alarm seviyesini kırmamış hisseye erken girilmez (`TETİK BEKLİYOR`); girişten `%3.5+` uzaklaşan hisse kovalanmaz (`UZAMIŞ`). Risk `≤ %10` ve `R:R ≥ 1.0` zorunludur.
-- **Piyasa Rejimi:** `QQQ` düşüşte (`BEARISH`) yeni alım yapılmaz; yatay/testerede (`CHOPPY`) pozisyon boyutu `%50`'ye düşürülür.
-- **Kâr Alma & Stop:** `TP1`'de `%25` satılıp stop **başa başa** çekilir; `TP2`'de `%25` daha satılıp stop **EMA 21**'e yükseltilir; gün sonunda `TP2` öncesi EMA 21, `TP2` sonrası EMA 8 altında kapanışta çıkılır.
+- **En Güçlüden En Zayıfa Puanlama (8/8 `SWING'E HAZIR`):** 5 çekirdek kriter (**yeterli işlem hacmi**, **volatilite ADR14 ≥ %2**, **öncesinde güçlü yükseliş**, **dinlenme ve fiyat aralığı daralması**, **kısa vadeli EMA 8/21 yakınlığı**) + trend hizalaması + RS vs QQQ + `LOD Stop ≤ 1× ADR & R:R`.
+- **Sıkışma Bölgesi Kırılımı — Kırılım Yoksa İşlem Yok:** Fiyatın son 3–6 barlık sıkışma bölgesinin üst sınırını (`ConsolidationHigh`) aşması beklenir. Kırılım üretmeyen hisse (`KIRILIM YOK`) portföye alınmaz. Ayrıca son kapanan 15dk mum çizgi üstünde olmalı, +%3'ten fazla uzamamalı ve tahmini RVOL `≥ 1.0x` (`> dün hacim`) olmalıdır.
+- **Günün Dibi (LOD) Stop & 1× ADR Kapısı:** Stop seviyesi olarak giriş anına kadar oluşan **günün en düşük fiyatı (LOD)** baz alınır. `(Giriş − LOD) / Giriş > ADR14%` ise işlem pas geçilir (`STOP > 1x ADR (PAS)`).
+- **Piyasa Rejimi & Sabit Risk:** `QQQ` düşüşte (`BEARISH`) yeni alım yapılmaz; yatay/geçişte `%0.5` risk (maks 2–3 pozisyon), tam yükselişte (`BULLISH_STRONG`) `%1.0` risk (maks `%25` slot tavanı).
+- **Kâr Alma & İz Süren Stop:** `TP1`'de `%25` satılıp stop **başa başa** çekilir; `TP2`'de `%25` daha satılıp stop **EMA 21**'e yükseltilir; gün sonunda `TP2` öncesi EMA 21, `TP2` sonrası EMA 8 altında kapanışta çıkılır.
