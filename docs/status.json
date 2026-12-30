@@ -1,19 +1,16 @@
 {
-  "updatedAtUtc": "2026-12-30 07:15:12",
-  "updatedAtTrt": "30.12.2026 10:15",
-  "equity": 1000,
-  "cash": 625,
-  "totalPnlUsd": 0,
-  "totalPnlPct": 0,
-  "openCount": 3,
-  "readyCount": 19,
+  "version": "3.0",
+  "updatedAtUtc": "2026-12-30 07:36:57",
+  "updatedAtTrt": "30.12.2026 10:36",
+  "tvTotal": 217,
+  "analyzed": 100,
+  "eligible": 99,
+  "readyCount": 25,
+  "watchlistCount": 43,
   "regime": "YÜKSELİŞ TRENDİ - ALIM UYGUN",
   "reports": [
-    "swing_portfolio_latest.pdf",
     "swing_top50_latest.pdf",
-    "swing_portfolio_daily_2026-12-30.pdf",
     "swing_top50_2026-12-30.pdf",
-    "swing_top50_2026-12-29.pdf",
-    "swing_portfolio_daily_2026-12-29.pdf"
+    "swing_top50_2026-12-29.pdf"
   ]
 }
