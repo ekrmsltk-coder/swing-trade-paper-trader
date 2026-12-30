@@ -308,38 +308,23 @@ export function getPullbackAndBreakout(bars, ema8, ema21, ema50, volMa20) {
     foundSlope = false;
   }
 
-  // Sıkışma kutusu (bugün hariç son 3-6 dinlenme barının üst ve alt sınırı)
-  const boxLen = Math.min(Math.max(pullbackBars, 3), 6);
-  const boxStart = Math.min(prev, Math.max(peakIdx + 1, last - boxLen));
-  const boxBarsCount = Math.max(0, prev - boxStart + 1);
-  let consolidationHigh = Number(bars[boxStart].High);
-  let consolidationLow = Number(bars[boxStart].Low);
-  for (let i = boxStart; i <= prev; i++) {
-    const bh = Number(bars[i].High);
-    const bl = Number(bars[i].Low);
-    if (bh > consolidationHigh) consolidationHigh = bh;
-    if (bl > 0 && bl < consolidationLow) consolidationLow = bl;
-  }
-
   const close0 = Number(bars[last].Close);
   const close1 = Number(bars[prev].Close);
   const close2 = n >= 3 ? Number(bars[n - 3].Close) : close1;
   const close3 = n >= 4 ? Number(bars[n - 4].Close) : close2;
+  const trendlinePricePrev3 = (foundSlope && n >= 4)
+    ? Math.exp(logPeak + bestSlope * ((last - 3) - peakIdx))
+    : peakHigh;
 
-  const hasValidBox = pullbackBars >= 3 && boxBarsCount >= 3;
-  const isBoxBreakoutToday = hasValidBox && close0 > consolidationHigh && close1 <= consolidationHigh * 1.005;
-  const isTrendBreakoutToday = hasValidBox && close0 > trendlinePriceToday && close1 <= trendlinePricePrev * 1.005 && close0 > consolidationHigh;
-  const isBreakoutToday = isBoxBreakoutToday || isTrendBreakoutToday;
-  const isRecentBreakout = hasValidBox && !isBreakoutToday && close0 > consolidationHigh && (
-    (close1 > consolidationHigh && close2 <= consolidationHigh * 1.005) ||
-    (close2 > consolidationHigh && close3 <= consolidationHigh * 1.005 && close1 > consolidationHigh)
-  );
+  const isBreakoutToday = (close0 > trendlinePriceToday) && (close1 <= trendlinePricePrev * 1.005);
+  const brokeYesterday = (close1 > trendlinePricePrev) && (close2 <= trendlinePricePrev2 * 1.005) && (close0 > trendlinePriceToday);
+  const brokeTwoAgo = (close2 > trendlinePricePrev2) && (close3 <= trendlinePricePrev3 * 1.005) && (close0 > trendlinePriceToday) && (close1 > trendlinePricePrev);
+  const isRecentBreakout = !isBreakoutToday && (brokeYesterday || brokeTwoAgo);
 
   const distToTrendlinePct = trendlinePriceToday > 0 ? ((close0 - trendlinePriceToday) / trendlinePriceToday) * 100 : 0;
-  const distToBoxHighPct = consolidationHigh > 0 ? ((close0 - consolidationHigh) / consolidationHigh) * 100 : 0;
-  const isNearBreakout = hasValidBox && !isBreakoutToday && !isRecentBreakout
-    && distToBoxHighPct >= -3.5 && distToBoxHighPct <= 0.5
-    && pullbackDepthPct >= 2.0 && pullbackDepthPct <= 22.0;
+  const isNearBreakout = !isBreakoutToday && !isRecentBreakout
+    && distToTrendlinePct >= -3.0 && distToTrendlinePct <= 0.5
+    && pullbackDepthPct >= 3.0 && pullbackDepthPct <= 22.0;
 
   let pbVolSum = 0;
   let pbVolCnt = 0;
@@ -391,10 +376,6 @@ export function getPullbackAndBreakout(bars, ema8, ema21, ema50, volMa20) {
     PriorRange10Pct: round(priorRange10, 2),
     ContractionRatio: round(contractionRatio, 2),
     HasDescendingLine: foundSlope,
-    ConsolidationHigh: round(consolidationHigh, 4),
-    ConsolidationLow: round(consolidationLow, 4),
-    BreakoutLevel: round(consolidationHigh, 4),
-    DistToBoxHighPct: round(distToBoxHighPct, 2),
     TrendlinePriceToday: round(trendlinePriceToday, 4),
     TrendlinePricePrev: round(trendlinePricePrev, 4),
     DistToTrendlinePct: round(distToTrendlinePct, 2),
@@ -530,7 +511,7 @@ export function getSwingScore({
   if (pb.IsBreakoutToday) pPattern += 6;
   else if (pb.IsRecentBreakout) pPattern += 5;
   else if (pb.IsNearBreakout) pPattern += 5;
-  else if (close0 > pb.ConsolidationHigh) pPattern += 2;
+  else if (close0 > pb.TrendlinePriceToday) pPattern += 2;
 
   // PILLAR 3: Hacim Profili & Likidite (20)
   let pVolume = 0;
@@ -560,21 +541,15 @@ export function getSwingScore({
   else if (rsVsQqq >= 3.0 || rs60VsQqq >= 8.0) pLiquidity += 6;
   else if (rsVsQqq > 0.0 || rs60VsQqq > 0.0) pLiquidity += 3;
 
-  // PILLAR 5: LOD Stop ≤ 1× ADR14 & Risk / Ödül (10)
-  const boxHigh = Number(pb.ConsolidationHigh || close0);
-  const entryPrice = pb.IsNearBreakout
-    ? round(boxHigh, 2)
-    : ((pb.IsBreakoutToday || pb.IsRecentBreakout) ? round(Math.max(close0, boxHigh), 2) : round(boxHigh, 2));
-  const lodStop = round(low0, 2);
-  const prevLowStop = round(Math.min(low0, low1), 2);
-  const tightStop = lodStop;
-  const stdStop = lodStop;
+  // PILLAR 5: Risk / Ödül (R:R) & Stop Kalitesi (10)
+  let entryPrice = pb.IsNearBreakout ? Number(pb.TrendlinePriceToday) : close0;
+  if (entryPrice < close0 && !pb.IsNearBreakout) entryPrice = close0;
+  const tightStop = low0;
+  const stdStop = Math.min(low0, low1);
 
-  const riskAmount = entryPrice - lodStop;
+  const riskAmount = entryPrice - stdStop;
   const riskPct = entryPrice > 0 && riskAmount > 0 ? (riskAmount / entryPrice) * 100 : 0;
-  const tightRiskPct = riskPct;
-  const stopToAdrRatio = adr14 > 0 && riskPct > 0 ? riskPct / adr14 : 99;
-  const stopWithinAdr = lodStop > 0 && lodStop < entryPrice && riskPct > 0.2 && riskPct <= adr14;
+  const tightRiskPct = entryPrice > 0 && entryPrice > tightStop ? ((entryPrice - tightStop) / entryPrice) * 100 : 0;
 
   const tp1 = Math.max(pb.PeakHigh, entryPrice * 1.055);
   const tp2 = tp1 * 1.065;
@@ -582,11 +557,9 @@ export function getSwingScore({
   const rrTp1 = riskAmount > 0 ? (tp1 - entryPrice) / riskAmount : 0;
 
   let pRisk = 0;
-  if (stopWithinAdr) {
-    if (stopToAdrRatio <= 0.65) pRisk += 5;
-    else if (stopToAdrRatio <= 0.85) pRisk += 4;
-    else if (stopToAdrRatio <= 1.00) pRisk += 2;
-  }
+  if (riskPct >= 1.5 && riskPct <= 5.5) pRisk += 5;
+  else if (riskPct > 5.5 && riskPct <= 8.5) pRisk += 3;
+  else if (riskPct >= 0.5 && riskPct < 1.5) pRisk += 2;
 
   if (rrTp1 >= 1.6) pRisk += 5;
   else if (rrTp1 >= 1.1) pRisk += 3;
@@ -602,7 +575,7 @@ export function getSwingScore({
   const chkNearMa = close0 >= ema21 * 0.99 && (absDist8 <= 6.5 || absDist21 <= 8.5);
   const chkTrend = close0 > ema21 && close0 > ema50 && ema8 > ema21 && ema21 > ema50;
   const chkRs = rsVsQqq > 0.0 || rs60VsQqq >= 3.0;
-  const chkStopAdr = Boolean(stopWithinAdr && rrTp1 >= 1.0);
+  const chkRr = riskPct >= 0.8 && riskPct <= 8.5 && rrTp1 >= 1.0;
 
   const checklist = [
     {
@@ -648,10 +621,10 @@ export function getSwingScore({
       Detail: `20G RS: ${rsVsQqq >= 0 ? '+' : ''}${rsVsQqq.toFixed(1)}% · 60G RS: ${rs60VsQqq >= 0 ? '+' : ''}${rs60VsQqq.toFixed(1)}%`
     },
     {
-      Key: 'StopAdrRule',
-      Label: 'Günün dibi (LOD) stop mesafesi ≤ 1× ADR ve R:R uygun mu?',
-      Passed: chkStopAdr,
-      Detail: `LOD $${lodStop.toFixed(2)} · Risk %${riskPct.toFixed(2)} / ADR14 %${adr14.toFixed(2)} (${stopToAdrRatio.toFixed(2)}× ADR) · R:R ${rrTp1.toFixed(2)}`
+      Key: 'RiskReward',
+      Label: 'Stop mesafesi ve Risk/Ödül uygun mu?',
+      Passed: Boolean(chkRr),
+      Detail: `Risk: %${riskPct.toFixed(1)} · R:R (TP1): ${rrTp1.toFixed(2)}`
     }
   ];
 
@@ -664,21 +637,20 @@ export function getSwingScore({
   else if (totalScore >= 65) grade = 'B+';
   else if (totalScore >= 55) grade = 'B';
 
-  let setupTag = 'KIRILIM YOK';
+  let setupTag = 'TREND SÜRÜŞÜ';
   if (pb.IsBreakoutToday || pb.IsRecentBreakout) setupTag = 'KIRILIM';
   else if (pb.IsNearBreakout) setupTag = 'ALARM / KIRILIMA YAKIN';
 
   const setupSummary =
     `${candidate.Symbol}, zirve öncesi +%${pb.PriorRallyPct.toFixed(1)} yükselişin ardından ${pb.PullbackBars} barlık ` +
     `-%${pb.PullbackDepthPct.toFixed(1)} dinlenmeye girdi (${pb.TestedEma} desteği, aralık daralması ${pb.ContractionRatio.toFixed(2)}x). ` +
-    `Fiyat EMA8'e %${distEma8Pct.toFixed(1)}, EMA21'e %${distEma21Pct.toFixed(1)} mesafede · ` +
-    `Sıkışma üstü $${pb.ConsolidationHigh.toFixed(2)} (uzaklık %${pb.DistToBoxHighPct.toFixed(2)}) · ` +
+    `Fiyat EMA8'e %${distEma8Pct.toFixed(1)}, EMA21'e %${distEma21Pct.toFixed(1)} mesafede ve ` +
     `20G RS vs QQQ: ${rsVsQqq >= 0 ? '+' : ''}${rsVsQqq.toFixed(1)}%. ` +
-    `Durum: ${setupTag} · Giriş $${entryPrice.toFixed(2)}, LOD Stop $${lodStop.toFixed(2)} (-%${riskPct.toFixed(2)}, ${stopToAdrRatio.toFixed(2)}× ADR14), TP1 $${tp1.toFixed(2)} (R:R ${rrTp1.toFixed(2)}).`;
+    `Setup: ${setupTag} · Giriş $${entryPrice.toFixed(2)}, Std Stop $${stdStop.toFixed(2)} (-%${riskPct.toFixed(1)}), TP1 $${tp1.toFixed(2)} (R:R ${rrTp1.toFixed(2)}).`;
 
   let stopWarning = '';
-  if (!stopWithinAdr && riskPct > adr14) stopWarning = `LOD stop (%${riskPct.toFixed(2)}) > 1× ADR14 (%${adr14.toFixed(2)}) — işlem pas geçilir`;
-  else if (riskPct > 8.0) stopWarning = 'Geniş gün içi risk (>%8)';
+  if (riskPct > 10.0) stopWarning = 'Stop > %10 (yüksek risk / sıkı stop düşün)';
+  else if (riskPct > 5.0) stopWarning = 'Volatil hisse stop aralığı (%5-%10)';
 
   const exchange = candidate.Exchange ? String(candidate.Exchange) : 'NASDAQ';
   const description = candidate.Description ? String(candidate.Description) : String(candidate.Symbol);
@@ -738,10 +710,6 @@ export function getSwingScore({
     PullbackDepthPct: pb.PullbackDepthPct,
     TestedEma: pb.TestedEma,
     ContractionRatio: pb.ContractionRatio,
-    ConsolidationHigh: round(pb.ConsolidationHigh, 2),
-    ConsolidationLow: round(pb.ConsolidationLow, 2),
-    BreakoutLevel: round(pb.BreakoutLevel, 2),
-    DistToBoxHighPct: pb.DistToBoxHighPct,
     TrendlinePrice: round(pb.TrendlinePriceToday, 2),
     DistToTrendlinePct: pb.DistToTrendlinePct,
     IsBreakoutToday: pb.IsBreakoutToday,
@@ -752,10 +720,6 @@ export function getSwingScore({
     TightStop: round(tightStop, 2),
     TightRiskPct: round(tightRiskPct, 2),
     StdStop: round(stdStop, 2),
-    LodStop: round(lodStop, 2),
-    PrevDayLowStop: round(prevLowStop, 2),
-    StopToAdrRatio: round(stopToAdrRatio, 2),
-    StopWithinAdr: Boolean(stopWithinAdr),
     RiskPct: round(riskPct, 2),
     Tp1Price: round(tp1, 2),
     Tp1GainPct: round(tp1GainPct, 2),

@@ -1,7 +1,8 @@
 // ==============================================================================
-// Swing Trade Paper Trader — CLI & 7/24 GitHub Actions Orkestratörü
-// Modlar: demo | premarket | auto-premarket | tick | auto-tick | eod | auto-eod
-//         report | auto-report | premarket_and_report | build-site
+// Swing Trade Terminali v3.0 — CLI & 7/24 GitHub Actions Orkestratörü
+// Modlar: demo | premarket | auto-premarket | report | auto-report
+//         scan_and_report | premarket_and_report | build-site
+// (Sanal Portföy $1,000 kaldırıldı — sadece 8/8 Tarama, Top 50 PDF & İzleme Listesi)
 // ==============================================================================
 
 import fs from 'node:fs';
@@ -9,32 +10,45 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   getEasternParts,
-  getSessionElapsedFraction,
   getTradingViewCandidates,
   getYahooDailyCandles,
-  getYahoo15mConfirmedClose,
-  getLiveQuotesBatch,
   getDemoDataset
 } from './dataProviders.mjs';
-import { getEMA, getMarketRegime, getSwingScore } from './indicators.mjs';
-import { newPortfolio, stepPaperPortfolio, updateWatchlistFromScan } from './paperTrader.mjs';
-import { exportTop50PdfReport, exportPortfolioDailyPdfReport } from './pdfReports.mjs';
+import { getMarketRegime, getSwingScore } from './indicators.mjs';
+import { updateWatchlistFromScan } from './watchlist.mjs';
+import { exportTop50PdfReport } from './pdfReports.mjs';
 import { buildStaticSite } from './siteBuilder.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const dataDir = path.join(rootDir, 'data');
 const docsDir = path.join(rootDir, 'docs');
+const docsDataDir = path.join(docsDir, 'data');
 const docsReportsDir = path.join(docsDir, 'reports');
 const configPath = path.join(rootDir, 'config.json');
-const portfolioPath = path.join(dataDir, 'portfolio.json');
 const scanLatestPath = path.join(dataDir, 'swing_scan_latest.json');
+const scanCsvPath = path.join(dataDir, 'swing_scan_latest.csv');
 const watchlistPath = path.join(dataDir, 'watchlist.json');
+const stalePortfolioPath = path.join(dataDir, 'portfolio.json');
 
 function ensureDirs() {
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(docsDir, { recursive: true });
+  fs.mkdirSync(docsDataDir, { recursive: true });
   fs.mkdirSync(docsReportsDir, { recursive: true });
+}
+
+function cleanupStalePortfolioFiles() {
+  try { if (fs.existsSync(stalePortfolioPath)) fs.unlinkSync(stalePortfolioPath); } catch {}
+  try {
+    if (fs.existsSync(docsReportsDir)) {
+      for (const f of fs.readdirSync(docsReportsDir)) {
+        if (f.toLowerCase().startsWith('swing_portfolio_')) {
+          try { fs.unlinkSync(path.join(docsReportsDir, f)); } catch {}
+        }
+      }
+    }
+  } catch {}
 }
 
 function readJson(filePath, fallback) {
@@ -47,6 +61,40 @@ function readJson(filePath, fallback) {
 function writeJson(filePath, obj) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, JSON.stringify(obj, null, 2), 'utf8');
+}
+
+function csvCell(val) {
+  const s = String(val ?? '');
+  if (/[",\n\r;]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function writeScanCsv(filePath, results) {
+  const cols = [
+    'Rank', 'Symbol', 'Description', 'Exchange', 'Sector', 'Industry', 'Date',
+    'TotalScore', 'Grade', 'ChecklistPassedCount', 'ChecklistTotal', 'SwingReady', 'SetupTag',
+    'Close', 'DailyChangePct', 'PriorRallyPct', 'PullbackBars', 'PullbackDepthPct', 'ContractionRatio',
+    'TestedEma', 'Adr14Pct', 'AvgVol10', 'Volume', 'RelVol20', 'RsVsQqqPct', 'Rs60VsQqqPct',
+    'EntryPrice', 'StdStop', 'TightStop', 'RiskPct', 'Tp1Price', 'Tp2Price', 'RrTp1',
+    'ScoreTrend', 'ScorePattern', 'ScoreVolume', 'ScoreLiquidity', 'ScoreRisk',
+    'MarketCap', 'PeRatio', 'EpsTtm', 'EpsGrowthYoY', 'RevenueGrowthYoY', 'RoePct',
+    'PriceToBook', 'PriceToSales', 'DebtToEquity', 'PerfWeek', 'PerfMonth', 'Perf3Month',
+    'TradingViewUrl'
+  ];
+  const lines = [cols.join(',')];
+  (results || []).forEach((r, idx) => {
+    const row = cols.map((c) => (c === 'Rank' ? idx + 1 : csvCell(r?.[c])));
+    lines.push(row.join(','));
+  });
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, '\uFEFF' + lines.join('\r\n'), 'utf8');
+}
+
+function syncPublicDataFiles() {
+  ensureDirs();
+  if (fs.existsSync(scanLatestPath)) fs.copyFileSync(scanLatestPath, path.join(docsDataDir, 'swing_scan_latest.json'));
+  if (fs.existsSync(scanCsvPath)) fs.copyFileSync(scanCsvPath, path.join(docsDataDir, 'swing_scan_latest.csv'));
+  if (fs.existsSync(watchlistPath)) fs.copyFileSync(watchlistPath, path.join(docsDataDir, 'watchlist.json'));
 }
 
 function isInNyWindow(startHm, endHm) {
@@ -140,6 +188,7 @@ async function runFullScan({ config, isDemo = false, checkHoliday = false }) {
 
   const readyCount = eligible.filter((r) => r.SwingReady).length;
   const scanData = {
+    Version: '3.0',
     GeneratedAt: new Date().toISOString(),
     IsDemo: isDemo,
     Source: sourceLabel,
@@ -164,88 +213,15 @@ async function runFullScan({ config, isDemo = false, checkHoliday = false }) {
   }
   scanData.AutoWatchlistAdded = autoAddedSymbols;
   writeJson(scanLatestPath, scanData);
+  writeScanCsv(scanCsvPath, eligible);
+  syncPublicDataFiles();
   return { skippedHoliday: false, scanData, autoAddedSymbols };
 }
 
-async function buildPriceMapForOpen(openPositions, liveQuotes, isDemo = false) {
-  const priceMap = {};
-  const openSyms = [...new Set((openPositions || []).map((p) => String(p.Symbol).toUpperCase()).filter(Boolean))];
-  if (openSyms.length === 0) return priceMap;
-  const demoData = isDemo ? getDemoDataset() : null;
-
-  await runPool(openSyms, 4, async (sym) => {
-    const bars = isDemo
-      ? (demoData?.Candidates.find((c) => c.Symbol === sym)?.Bars || [])
-      : await getYahooDailyCandles(sym, '6mo');
-    if (!bars || bars.length < 25) return;
-
-    const closes = bars.map((b) => Number(b.Close));
-    const e8 = getEMA(closes, 8);
-    const e21 = getEMA(closes, 21);
-    const last = bars[bars.length - 1];
-    const lq = liveQuotes[sym];
-    const livePx = Number(lq?.LivePrice || last.Close);
-    priceMap[sym] = {
-      Date: String(last.Date),
-      Open: Number(last.Open),
-      High: Math.max(Number(last.High), Number(lq?.EffectiveHigh || livePx), livePx),
-      Low: Math.min(Number(last.Low), Number(lq?.EffectiveLow || livePx), livePx),
-      Close: Number(last.Close),
-      LivePrice: livePx,
-      SessionTag: lq?.SessionTag || 'KAPANIŞ',
-      Ema8: Number.isFinite(e8[bars.length - 1]) ? e8[bars.length - 1] : 0,
-      Ema21: Number.isFinite(e21[bars.length - 1]) ? e21[bars.length - 1] : 0
-    };
-  });
-  return priceMap;
-}
-
-async function evaluatePortfolioStep({ portfolio, scanData, mode, isDemo = false }) {
-  const openSyms = (portfolio.OpenPositions || []).map((p) => String(p.Symbol).toUpperCase());
-  const readySyms = (scanData?.Results || []).filter((r) => r.SwingReady).map((r) => String(r.Symbol).toUpperCase());
-  const querySyms = [...new Set([...openSyms, ...readySyms, 'QQQ', 'SPY'])];
-
-  const exchangeMap = {};
-  for (const r of scanData?.Results || []) {
-    if (r?.Symbol && r?.Exchange) exchangeMap[String(r.Symbol).toUpperCase()] = String(r.Exchange);
-  }
-  for (const p of portfolio.OpenPositions || []) {
-    if (p?.Symbol && p?.Exchange) exchangeMap[String(p.Symbol).toUpperCase()] = String(p.Exchange);
-  }
-
-  let liveQuotes = {};
-  let liveSession = null;
-  let intraday15mMap = {};
-  let sessionElapsedFraction = 1.0;
-  if (!isDemo && querySyms.length > 0) {
-    sessionElapsedFraction = getSessionElapsedFraction(new Date());
-    const batch = await getLiveQuotesBatch(querySyms, exchangeMap);
-    liveQuotes = batch.Quotes || {};
-    liveSession = batch.Session || null;
-    if (readySyms.length > 0) {
-      await runPool(readySyms.slice(0, 20), 4, async (sym) => {
-        const b15 = await getYahoo15mConfirmedClose(sym);
-        if (b15) intraday15mMap[sym] = b15;
-      });
-    }
-  }
-
-  const priceMap = await buildPriceMapForOpen(portfolio.OpenPositions || [], liveQuotes, isDemo);
-  const runDate = getEasternParts(new Date()).dateStr;
-
-  const stepRes = stepPaperPortfolio({
-    portfolio, scanData, priceMap, liveQuotes, intraday15mMap, sessionElapsedFraction, liveSession, runDate, mode
-  });
-  writeJson(portfolioPath, stepRes.Portfolio);
-  return stepRes;
-}
-
-function generateBothPdfs({ scanData, portfolio, isDemo = false }) {
+function generateTop50Pdf({ scanData, isDemo = false }) {
   const dateTag = getEasternParts(new Date()).dateStr;
   const top50Dated = path.join(docsReportsDir, `swing_top50_${dateTag}.pdf`);
   const top50Latest = path.join(docsReportsDir, 'swing_top50_latest.pdf');
-  const pfDated = path.join(docsReportsDir, `swing_portfolio_daily_${dateTag}.pdf`);
-  const pfLatest = path.join(docsReportsDir, 'swing_portfolio_latest.pdf');
 
   const r1 = exportTop50PdfReport({
     pdfPath: top50Dated,
@@ -260,81 +236,46 @@ function generateBothPdfs({ scanData, portfolio, isDemo = false }) {
     isDemo
   });
   if (r1.success) fs.copyFileSync(top50Dated, top50Latest);
-
-  const r2 = exportPortfolioDailyPdfReport({
-    pdfPath: pfDated,
-    portfolio,
-    qqqRegime: scanData.MarketRegime?.QQQ,
-    spyRegime: scanData.MarketRegime?.SPY,
-    isDemo
-  });
-  if (r2.success) fs.copyFileSync(pfDated, pfLatest);
-
-  return { top50Pdf: r1, portfolioPdf: r2 };
+  return r1;
 }
 
 async function main() {
   ensureDirs();
-  const cmd = String(process.argv[2] || 'demo').toLowerCase();
+  cleanupStalePortfolioFiles();
+  const cmd = String(process.argv[2] || 'scan_and_report').toLowerCase();
   const config = readJson(configPath, { marketIndexPrimary: 'QQQ', marketIndexSecondary: 'SPY', screener: { topAnalyzeDefault: 100 } });
-  let portfolio = readJson(portfolioPath, null) || newPortfolio(1000.0, 5);
   let output = {};
 
   if (cmd === 'build-site') {
+    syncPublicDataFiles();
     output = buildStaticSite({ dataDir, docsDir });
   } else if (cmd === 'demo') {
-    portfolio = newPortfolio(1000.0, 5);
     const { scanData } = await runFullScan({ config, isDemo: true });
-    const stepRes = await evaluatePortfolioStep({ portfolio, scanData, mode: 'demo', isDemo: true });
-    const pdfs = generateBothPdfs({ scanData, portfolio: stepRes.Portfolio, isDemo: true });
+    const top50Pdf = generateTop50Pdf({ scanData, isDemo: true });
     const site = buildStaticSite({ dataDir, docsDir });
-    output = { status: 'demo_ok', equity: stepRes.Portfolio.TotalEquity, open: stepRes.Portfolio.OpenPositions.length, pdfs, site };
+    output = { status: 'demo_ok', readyCount: scanData.SwingReadyCount, pdf: top50Pdf.sizeBytes, site };
   } else if (cmd === 'auto-premarket' || cmd === 'premarket') {
     if (cmd === 'auto-premarket') {
       const win = isInNyWindow([8, 45], [9, 25]);
       if (!win.ok) {
+        syncPublicDataFiles();
         buildStaticSite({ dataDir, docsDir });
         console.log(JSON.stringify({ status: 'skipped', reason: `Premarket penceresi dışında (${win.reason})` }, null, 2));
         return;
       }
     }
     const scanRes = await runFullScan({ config, isDemo: false });
-    const stepRes = await evaluatePortfolioStep({ portfolio, scanData: scanRes.scanData, mode: 'premarket' });
     const site = buildStaticSite({ dataDir, docsDir });
-    output = { status: 'premarket_ok', ready: stepRes.Portfolio.PendingEntries.length, equity: stepRes.Portfolio.TotalEquity, site };
-  } else if (cmd === 'auto-tick' || cmd === 'tick') {
-    if (cmd === 'auto-tick') {
-      const win = isInNyWindow([9, 30], [15, 50]);
-      if (!win.ok) {
-        console.log(JSON.stringify({ status: 'skipped', reason: `ABD seans saatleri dışında (${win.reason})` }, null, 2));
-        return;
-      }
-    }
-    let scanData = readJson(scanLatestPath, null);
-    if (!scanData) {
-      const scanRes = await runFullScan({ config, isDemo: false });
-      scanData = scanRes.scanData;
-    }
-    const stepRes = await evaluatePortfolioStep({ portfolio, scanData, mode: 'tick' });
-    const site = buildStaticSite({ dataDir, docsDir });
-    output = { status: 'tick_ok', equity: stepRes.Portfolio.TotalEquity, open: stepRes.Portfolio.OpenPositions.length, events: stepRes.TodayEvents, site };
-  } else if (cmd === 'auto-eod' || cmd === 'eod') {
-    if (cmd === 'auto-eod') {
-      const win = isInNyWindow([15, 35], [16, 15]);
-      if (!win.ok) {
-        console.log(JSON.stringify({ status: 'skipped', reason: `EOD penceresi dışında (${win.reason})` }, null, 2));
-        return;
-      }
-    }
-    let scanData = readJson(scanLatestPath, null);
-    if (!scanData) {
-      const scanRes = await runFullScan({ config, isDemo: false });
-      scanData = scanRes.scanData;
-    }
-    const stepRes = await evaluatePortfolioStep({ portfolio, scanData, mode: 'eod' });
-    const site = buildStaticSite({ dataDir, docsDir });
-    output = { status: 'eod_ok', equity: stepRes.Portfolio.TotalEquity, events: stepRes.TodayEvents, site };
-  } else if (cmd === 'auto-report' || cmd === 'report') {
+    output = {
+      status: 'premarket_ok',
+      tvTotal: scanRes.scanData.TvTotalCount,
+      analyzed: scanRes.scanData.AnalyzedCount,
+      eligible: scanRes.scanData.EligibleCount,
+      readyCount: scanRes.scanData.SwingReadyCount,
+      autoAdded: scanRes.autoAddedSymbols,
+      site
+    };
+  } else if (cmd === 'auto-report' || cmd === 'report' || cmd === 'scan_and_report' || cmd === 'premarket_and_report') {
     const checkHoliday = cmd === 'auto-report';
     if (cmd === 'auto-report') {
       const win = isInNyWindow([16, 5], [16, 45]);
@@ -348,39 +289,15 @@ async function main() {
       console.log(JSON.stringify({ status: 'skipped', reason: scanRes.reason }, null, 2));
       return;
     }
-    const stepRes = await evaluatePortfolioStep({ portfolio, scanData: scanRes.scanData, mode: 'report' });
-    const pdfs = generateBothPdfs({ scanData: scanRes.scanData, portfolio: stepRes.Portfolio });
-    if (!pdfs.top50Pdf.success || !pdfs.portfolioPdf.success) {
-      console.error('[HATA] PDF üretimi başarısız:', pdfs);
-      process.exitCode = 1;
-    }
-    const site = buildStaticSite({ dataDir, docsDir });
-    output = {
-      status: 'report_ok',
-      tvTotal: scanRes.scanData.TvTotalCount,
-      analyzed: scanRes.scanData.AnalyzedCount,
-      readyCount: scanRes.scanData.SwingReadyCount,
-      autoAdded: scanRes.autoAddedSymbols,
-      equity: stepRes.Portfolio.TotalEquity,
-      openCount: stepRes.Portfolio.OpenPositions.length,
-      events: stepRes.TodayEvents,
-      pdfs: { top50: pdfs.top50Pdf.sizeBytes, portfolio: pdfs.portfolioPdf.sizeBytes },
-      site
-    };
-  } else if (cmd === 'premarket_and_report' || cmd === 'reset_and_run') {
-    if (cmd === 'reset_and_run') {
-      portfolio = newPortfolio(1000.0, 5);
-    }
-    const scanRes = await runFullScan({ config, isDemo: false, checkHoliday: false });
-    const stepRes = await evaluatePortfolioStep({ portfolio, scanData: scanRes.scanData, mode: cmd });
-    const pdfs = generateBothPdfs({ scanData: scanRes.scanData, portfolio: stepRes.Portfolio });
-    if (!pdfs.top50Pdf.success || !pdfs.portfolioPdf.success) {
-      console.error('[HATA] PDF üretimi başarısız:', pdfs);
+    const top50Pdf = generateTop50Pdf({ scanData: scanRes.scanData, isDemo: false });
+    if (!top50Pdf.success) {
+      console.error('[HATA] Top 50 PDF üretimi başarısız:', top50Pdf);
       process.exitCode = 1;
     }
     const site = buildStaticSite({ dataDir, docsDir });
     output = {
       status: `${cmd}_ok`,
+      version: '3.0',
       tvTotal: scanRes.scanData.TvTotalCount,
       analyzed: scanRes.scanData.AnalyzedCount,
       eligible: scanRes.scanData.EligibleCount,
@@ -388,12 +305,7 @@ async function main() {
       autoAdded: scanRes.autoAddedSymbols,
       qqq: scanRes.scanData.MarketRegime?.QQQ,
       spy: scanRes.scanData.MarketRegime?.SPY,
-      equity: stepRes.Portfolio.TotalEquity,
-      cash: stepRes.Portfolio.Cash,
-      openCount: stepRes.Portfolio.OpenPositions.length,
-      pendingCount: stepRes.Portfolio.PendingEntries.length,
-      events: stepRes.TodayEvents,
-      pdfs: { top50Bytes: pdfs.top50Pdf.sizeBytes, portfolioBytes: pdfs.portfolioPdf.sizeBytes },
+      pdfBytes: top50Pdf.sizeBytes,
       site
     };
   } else {

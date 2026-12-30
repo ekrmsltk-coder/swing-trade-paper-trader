@@ -1,18 +1,16 @@
-# Swing Trade Otonom Sanal Portföy ($1.000) — %100 Ücretsiz 7/24 (GitHub Actions + Pages)
+# Swing Trade Terminali v3.0 — 7/24 GitHub Actions + Pages
 
-Bu proje, **Martin Luk Paper Trader** ile birebir aynı **sıfır maliyetli (\$0/ay) GitHub Actions + GitHub Pages** mimarisini kullanarak **Cuma Çevik EMA 8/21/50** stratejisini ve **8/8 `SWING'E HAZIR`** hisseleri sanal **\$1.000** portföyle 7/24 canlı takip eder.
+Bu sistem, **yerel `swing-trade-automation` v3.0** mimarisiyle birebir aynı özelliklere sahiptir ve **Sanal Portföy (\$1.000) olmadan** %100 ücretsiz (`\$0/ay`) olarak GitHub Actions + GitHub Pages üzerinde 7/24 çalışır.
 
 ## Otomatik Çalışma Takvimi (Pzt–Cum, ABD Yaz/Kış Saati Uyumlu)
 | Görev | New York (ET) | Yaz (EDT → TSİ) | Kış (EST → TSİ) |
 | :--- | :--- | :--- | :--- |
-| Premarket Tarama & 8/8 Liste | `09:00` | `16:00` | `17:00` |
-| Gün İçi 15 dk Giriş / Stop / TP Takibi | `09:30–15:50` | `16:30–22:50` | `17:30–23:50` |
-| Gün Sonu EMA 8/21 İz Süren Stop | `15:50` | `22:50` | `23:50` |
-| **Top 50 & Günlük \$1.000 Portföy PDF** | **`16:15`** | **`23:15`** | **`00:15`** |
+| Premarket Tarama & 8/8 Güncelleme | `09:00` | `16:00` | `17:00` |
+| **Kapanış +15 dk Top 50 Detaylı PDF & İzleme Listesi** | **`16:15`** | **`23:15`** | **`00:15`** |
 
-## Uygulanan Giriş / Stop / Kâr Alma Kuralları
-- **En Güçlüden En Zayıfa Puanlama (8/8 `SWING'E HAZIR`):** 5 çekirdek kriter (**yeterli işlem hacmi**, **volatilite ADR14 ≥ %2**, **öncesinde güçlü yükseliş**, **dinlenme ve fiyat aralığı daralması**, **kısa vadeli EMA 8/21 yakınlığı**) + trend hizalaması + RS vs QQQ + `LOD Stop ≤ 1× ADR & R:R`.
-- **Sıkışma Bölgesi Kırılımı — Kırılım Yoksa İşlem Yok:** Fiyatın son 3–6 barlık sıkışma bölgesinin üst sınırını (`ConsolidationHigh`) aşması beklenir. Kırılım üretmeyen hisse (`KIRILIM YOK`) portföye alınmaz. Ayrıca son kapanan 15dk mum çizgi üstünde olmalı, +%3'ten fazla uzamamalı ve tahmini RVOL `≥ 1.0x` (`> dün hacim`) olmalıdır.
-- **Günün Dibi (LOD) Stop & 1× ADR Kapısı:** Stop seviyesi olarak giriş anına kadar oluşan **günün en düşük fiyatı (LOD)** baz alınır. `(Giriş − LOD) / Giriş > ADR14%` ise işlem pas geçilir (`STOP > 1x ADR (PAS)`).
-- **Piyasa Rejimi & Sabit Risk:** `QQQ` düşüşte (`BEARISH`) yeni alım yapılmaz; yatay/geçişte `%0.5` risk (maks 2–3 pozisyon), tam yükselişte (`BULLISH_STRONG`) `%1.0` risk (maks `%25` slot tavanı).
-- **Kâr Alma & İz Süren Stop:** `TP1`'de `%25` satılıp stop **başa başa** çekilir; `TP2`'de `%25` daha satılıp stop **EMA 21**'e yükseltilir; gün sonunda `TP2` öncesi EMA 21, `TP2` sonrası EMA 8 altında kapanışta çıkılır.
+## v3.0 Özellikleri
+- **8 Maddelik Kontrol Listesi & 100 Puanlama:** Trend & Kısa MA Yakınlık (`25`) + Kurulum: Ralli/Dinlenme/Daralma/EMA Destek/Kırılım (`30`) + Hacim Profili & Likidite (`20`) + Göreceli Güç RS & ADR (`15`) + Risk/Ödül & Stop (`10`).
+- **Temel & Performans Verileri:** F/K, EPS TTM, EPS Büyüme YoY%, Gelir Büyüme YoY%, ROE%, PD/DD, PD/S, Borç/Özk., sektör/alt sektör ve 1H/1A/3A performans.
+- **Top 50 Detaylı PDF Raporu:** Yönetici özeti, QQQ/SPY piyasa rejimi, otomatik `8/8` takip listesi kutusu, Top 50 özet tablosu ve her hisse için kurulum özeti + 8/8 kart + teknik/temel veri kutuları.
+- **Otomatik İzleme Listesi (`data/watchlist.json`):** `8/8 SWING'E HAZIR` olan tüm hisseler mevcut kullanıcı notları korunarak otomatik eklenir.
+- **Web Paneli (Sanal Portföy Sekmesi Kaldırıldı):** Tarayıcı (Top 50 + detay çekmecesi), İzleme Listem, Top 50 PDF Raporları, Strateji & Pine Script v5, CSV/JSON indirme.

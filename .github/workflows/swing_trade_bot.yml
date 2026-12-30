@@ -1,4 +1,4 @@
-name: Swing Trade 24-7 Paper Trader
+name: Swing Trade 24-7 Scanner v3.0
 
 on:
   workflow_dispatch:
@@ -6,26 +6,19 @@ on:
       mode:
         description: "Calistirilacak gorev modu"
         required: true
-        default: "premarket_and_report"
+        default: "scan_and_report"
         type: choice
         options:
-          - premarket_and_report
-          - reset_and_run
+          - scan_and_report
           - premarket
-          - tick
-          - eod
           - report
+          - demo
           - build-site
   schedule:
     # Premarket (09:00 NY — EST/EDT kapsamak icin)
     - cron: "0 13 * * 1-5"
     - cron: "0 14 * * 1-5"
-    # Gun ici 15 dk aralikli canli giris / stop / TP takibi (09:30-15:50 NY)
-    - cron: "*/15 13-20 * * 1-5"
-    # Gun sonu EMA 8/21 iz suren cikis (15:50 NY)
-    - cron: "50 19 * * 1-5"
-    - cron: "50 20 * * 1-5"
-    # Piyasa kapandiktan 15 dk sonra Top 50 + Gunluk $1000 Portfoy PDF (16:15 NY -> Yaz 23:15 / Kis 00:15 TSI)
+    # Piyasa kapandiktan 15 dk sonra Top 50 Detayli PDF & Otomatik Izleme Listesi (16:15 NY -> Yaz 23:15 / Kis 00:15 TSI)
     - cron: "15 20 * * 1-5"
     - cron: "15 21 * * 1-5"
 
@@ -33,7 +26,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: swing-trade-paper-state
+  group: swing-trade-v3-state
   cancel-in-progress: false
 
 jobs:
@@ -69,7 +62,7 @@ jobs:
           npm run check
           npm test
 
-      - name: Swing Trade gorevini calistir
+      - name: Swing Trade v3.0 gorevini calistir
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             CMD="${{ inputs.mode }}"
@@ -77,12 +70,6 @@ jobs:
             case "${{ github.event.schedule }}" in
               "0 13 * * 1-5"|"0 14 * * 1-5")
                 CMD="auto-premarket"
-                ;;
-              "*/15 13-20 * * 1-5")
-                CMD="auto-tick"
-                ;;
-              "50 19 * * 1-5"|"50 20 * * 1-5")
-                CMD="auto-eod"
                 ;;
               "15 20 * * 1-5"|"15 21 * * 1-5")
                 CMD="auto-report"
@@ -95,25 +82,25 @@ jobs:
           echo ">>> Calistirilan komut: ${CMD}"
           node src/cli.mjs "${CMD}"
 
-      - name: PDF basliklarini dogrula
+      - name: Top 50 PDF basligini dogrula
         run: |
-          for f in docs/reports/swing_top50_latest.pdf docs/reports/swing_portfolio_latest.pdf; do
-            if [ -f "$f" ]; then
-              MAGIC=$(head -c 5 "$f")
-              SIZE=$(wc -c < "$f")
-              echo "$f -> magic='$MAGIC' size=$SIZE"
-              test "$MAGIC" = "%PDF-"
-              test "$SIZE" -gt 2000
-            fi
-          done
+          f="docs/reports/swing_top50_latest.pdf"
+          if [ -f "$f" ]; then
+            MAGIC=$(head -c 5 "$f")
+            SIZE=$(wc -c < "$f")
+            echo "$f -> magic='$MAGIC' size=$SIZE"
+            test "$MAGIC" = "%PDF-"
+            test "$SIZE" -gt 2000
+          fi
 
-      - name: Portfoy, tarama ve PDF raporlarini kaydet
+      - name: Tarama, izleme listesi ve Top 50 PDF kaydet
         run: |
           git config user.name "swing-trade-bot"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          rm -f data/portfolio.json docs/reports/swing_portfolio_*.pdf
           if [ -n "$(git status --porcelain data docs)" ]; then
-            git add data docs
-            git commit -m "chore(bot): guncel portfoy, 8/8 analiz ve PDF raporlari ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+            git add -A data docs
+            git commit -m "chore(bot): v3.0 tarama, 8/8 izleme listesi ve Top 50 PDF ($(date -u '+%Y-%m-%d %H:%M UTC'))"
             git pull --rebase origin main || true
             git push origin HEAD:main
           else
