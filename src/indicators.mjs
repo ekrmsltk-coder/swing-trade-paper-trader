@@ -311,6 +311,7 @@ export function getPullbackAndBreakout(bars, ema8, ema21, ema50, volMa20) {
   // Sıkışma kutusu (bugün hariç son 3-6 dinlenme barının üst ve alt sınırı)
   const boxLen = Math.min(Math.max(pullbackBars, 3), 6);
   const boxStart = Math.min(prev, Math.max(peakIdx + 1, last - boxLen));
+  const boxBarsCount = Math.max(0, prev - boxStart + 1);
   let consolidationHigh = Number(bars[boxStart].High);
   let consolidationLow = Number(bars[boxStart].Low);
   for (let i = boxStart; i <= prev; i++) {
@@ -325,17 +326,18 @@ export function getPullbackAndBreakout(bars, ema8, ema21, ema50, volMa20) {
   const close2 = n >= 3 ? Number(bars[n - 3].Close) : close1;
   const close3 = n >= 4 ? Number(bars[n - 4].Close) : close2;
 
-  const isBoxBreakoutToday = close0 > consolidationHigh && close1 <= consolidationHigh * 1.005;
-  const isTrendBreakoutToday = close0 > trendlinePriceToday && close1 <= trendlinePricePrev * 1.005 && close0 > consolidationHigh;
+  const hasValidBox = pullbackBars >= 3 && boxBarsCount >= 3;
+  const isBoxBreakoutToday = hasValidBox && close0 > consolidationHigh && close1 <= consolidationHigh * 1.005;
+  const isTrendBreakoutToday = hasValidBox && close0 > trendlinePriceToday && close1 <= trendlinePricePrev * 1.005 && close0 > consolidationHigh;
   const isBreakoutToday = isBoxBreakoutToday || isTrendBreakoutToday;
-  const isRecentBreakout = !isBreakoutToday && close0 > consolidationHigh && (
+  const isRecentBreakout = hasValidBox && !isBreakoutToday && close0 > consolidationHigh && (
     (close1 > consolidationHigh && close2 <= consolidationHigh * 1.005) ||
     (close2 > consolidationHigh && close3 <= consolidationHigh * 1.005 && close1 > consolidationHigh)
   );
 
   const distToTrendlinePct = trendlinePriceToday > 0 ? ((close0 - trendlinePriceToday) / trendlinePriceToday) * 100 : 0;
   const distToBoxHighPct = consolidationHigh > 0 ? ((close0 - consolidationHigh) / consolidationHigh) * 100 : 0;
-  const isNearBreakout = !isBreakoutToday && !isRecentBreakout
+  const isNearBreakout = hasValidBox && !isBreakoutToday && !isRecentBreakout
     && distToBoxHighPct >= -3.5 && distToBoxHighPct <= 0.5
     && pullbackDepthPct >= 2.0 && pullbackDepthPct <= 22.0;
 
