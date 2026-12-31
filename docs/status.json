@@ -1,15 +1,16 @@
 {
   "version": "3.0",
-  "updatedAtUtc": "2026-12-31 14:46:05",
-  "updatedAtTrt": "31.12.2026 17:46",
-  "tvTotal": 136,
-  "analyzed": 100,
-  "eligible": 98,
-  "readyCount": 32,
-  "watchlistCount": 73,
-  "regime": "YATAY / TESTERE PİYASA - KÜÇÜK POZİSYON VEYA BEKLE",
+  "updatedAtUtc": "2026-12-31 21:45:28",
+  "updatedAtTrt": "01.01.2027 00:45",
+  "tvTotal": 78,
+  "analyzed": 78,
+  "eligible": 78,
+  "readyCount": 19,
+  "watchlistCount": 85,
+  "regime": "DÜŞÜŞ TRENDİ - LONG İŞLEM ALMA",
   "reports": [
     "swing_top50_latest.pdf",
+    "swing_top50_2026-12-31.pdf",
     "swing_top50_2026-12-30.pdf",
     "swing_top50_2026-12-29.pdf"
   ]
