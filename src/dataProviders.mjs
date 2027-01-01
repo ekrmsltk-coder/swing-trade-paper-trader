@@ -166,10 +166,10 @@ export async function getTradingViewCandidates(config, topN = 100, includeRedDay
     { left: 'exchange', operation: 'in_range', right: ['NASDAQ', 'NYSE', 'AMEX'] },
     { left: 'close', operation: 'egreater', right: minPrice },
     { left: 'market_cap_basic', operation: 'egreater', right: minCap },
-    { left: 'average_volume_10d_calc', operation: 'egreater', right: minVol10 },
-    { left: 'close', operation: 'greater', right: 'EMA20' },
+    { left: 'average_volume_10d_calc', operation: 'greater', right: minVol10 },
+    { left: 'close', operation: 'greater', right: 'EMA21' },
     { left: 'close', operation: 'greater', right: 'EMA50' },
-    { left: 'Volatility.D', operation: 'egreater', right: minAdr }
+    { left: 'ADRP', operation: 'egreater', right: minAdr }
   ];
   if (!includeRedDays) {
     filters.push({ left: 'change', operation: 'greater', right: minChange });
@@ -183,7 +183,7 @@ export async function getTradingViewCandidates(config, topN = 100, includeRedDay
     columns: [
       'name', 'description', 'exchange', 'sector', 'close', 'change', 'volume',
       'average_volume_10d_calc', 'relative_volume_10d_calc', 'market_cap_basic',
-      'ADR', 'Volatility.D', 'EMA20', 'EMA50',
+      'ADR', 'ADRP', 'EMA21', 'EMA50',
       'premarket_close', 'premarket_change', 'postmarket_close', 'postmarket_change',
       'industry', 'price_earnings_ttm', 'earnings_per_share_diluted_ttm',
       'earnings_per_share_diluted_yoy_growth_ttm', 'total_revenue_yoy_growth_ttm',
@@ -232,6 +232,8 @@ export async function getTradingViewCandidates(config, topN = 100, includeRedDay
         RelVol10: numOrNull(d[8]) ?? 0,
         MarketCap: numOrNull(d[9]) ?? 0,
         TvAdrRaw: numOrNull(d[10]) ?? 0,
+        TvAdrPct: numOrNull(d[11]) ?? 0,
+        TvEma21: numOrNull(d[12]) ?? 0,
         TvVolD: numOrNull(d[11]) ?? 0,
         TvEma20: numOrNull(d[12]) ?? 0,
         TvEma50: numOrNull(d[13]) ?? 0,

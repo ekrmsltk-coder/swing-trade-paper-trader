@@ -449,7 +449,7 @@ export function getSwingScore({
   if (close0 < 3.0) rejectReasons.push(`Fiyat < $3.00 (${round(close0, 2)})`);
   if (marketCap !== null && marketCap > 0 && marketCap < 300000000) rejectReasons.push('Piyasa değeri < $300M');
   if (adr14 < 2.0) rejectReasons.push(`ADR14 < %2.0 (${round(adr14, 2)}%)`);
-  if (avgVol10 < 500000) rejectReasons.push(`Ort. Hacim 10G < 500K (${Math.round(avgVol10)})`);
+  if (avgVol10 <= 500000) rejectReasons.push(`Ort. Hacim 10G <= 500K (${Math.round(avgVol10)})`);
   if (close0 <= ema21) rejectReasons.push('Fiyat <= EMA21');
   if (close0 <= ema50) rejectReasons.push('Fiyat <= EMA50');
   if (!includeRedDays && dailyChangePct <= 0.01) rejectReasons.push(`Günlük değişim <= %0.01 (${round(dailyChangePct, 2)}%)`);
@@ -568,7 +568,7 @@ export function getSwingScore({
   const totalScore = pTrend + pPattern + pVolume + pLiquidity + pRisk;
 
   // 8 Maddelik Kontrol Listesi
-  const chkVolume = (avgVol10 >= 500000) && (pb.VolHigherThanPrev || pb.RelVol20 >= 1.0 || (pb.IsNearBreakout && pb.PullbackVolRatio <= 0.95));
+  const chkVolume = (avgVol10 > 500000) && (pb.VolHigherThanPrev || pb.RelVol20 >= 1.0 || (pb.IsNearBreakout && pb.PullbackVolRatio <= 0.95));
   const chkVolat = adr14 >= 2.0 && adr14 <= 15.0;
   const chkRally = pb.PriorRallyPct >= 15.0;
   const chkConsol = pb.PullbackBars >= 3 && pb.PullbackBars <= 35 && pb.PullbackDepthPct >= 2.0 && pb.PullbackDepthPct <= 22.0 && pb.ContractionRatio <= 0.92;
