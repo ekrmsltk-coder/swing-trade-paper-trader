@@ -594,6 +594,55 @@
       "addedAt": "2026-12-31T21:45:16.101Z",
       "autoAdded": true,
       "swingReady": true
+    },
+    {
+      "symbol": "RELY",
+      "note": "Otomatik eklendi (01.01.2027): 8/8 SWING'E HAZIR · Puan 88 A+ · KIRILIM",
+      "addedAt": "2027-01-01T08:34:17.643Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "HQY",
+      "note": "Otomatik eklendi (01.01.2027): 8/8 SWING'E HAZIR · Puan 85 A+ · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2027-01-01T08:34:17.643Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "MOS",
+      "note": "Otomatik eklendi (01.01.2027): 8/8 SWING'E HAZIR · Puan 85 A+ · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2027-01-01T08:34:17.643Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "BOX",
+      "note": "Otomatik eklendi (01.01.2027): 8/8 SWING'E HAZIR · Puan 83 A · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2027-01-01T08:34:17.643Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "SPOT",
+      "note": "Otomatik eklendi (01.01.2027): 8/8 SWING'E HAZIR · Puan 81 A · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2027-01-01T08:34:17.643Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "ICLR",
+      "note": "Otomatik eklendi (01.01.2027): 8/8 SWING'E HAZIR · Puan 78 A · ALARM / KIRILIMA YAKIN",
+      "addedAt": "2027-01-01T08:34:17.643Z",
+      "autoAdded": true,
+      "swingReady": true
+    },
+    {
+      "symbol": "WFRD",
+      "note": "Otomatik eklendi (01.01.2027): 8/8 SWING'E HAZIR · Puan 73 B+ · TREND SÜRÜŞÜ",
+      "addedAt": "2027-01-01T08:34:17.643Z",
+      "autoAdded": true,
+      "swingReady": true
     }
   ]
 }
